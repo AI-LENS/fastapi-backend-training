@@ -96,15 +96,22 @@ def root():
   </Step>
   <Step title="Start the server">
     ```bash
-    poe dev
+    uv run poe dev
     ```
     `uv run` runs the command inside the project's venv automatically. Here `poe dev` is a saved task that starts `uvicorn` with reload enabled, so you do not need to retype the full server command each time.
   </Step>
   <Step title="Hit the root endpoint">
     In another terminal:
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/
+    ```
+
     You should see your JSON banner.
   </Step>
   <Step title="Open the auto-generated docs">
@@ -150,7 +157,7 @@ def root():
     {
       "site_id": "SITE-001",
       "name": "Example Hospital",
-      "active": true
+      "active": True
     }
     ```
 
@@ -198,7 +205,13 @@ After you save your changes (Uvicorn should auto-reload), run these and confirm 
 <Steps>
   <Step title="Test with curl">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/sites/SITE-001
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/sites/SITE-001
     ```
 
     Expected output (formatting may differ):
@@ -208,7 +221,13 @@ After you save your changes (Uvicorn should auto-reload), run these and confirm 
   </Step>
   <Step title="Try a different ID">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/sites/SITE-042
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/sites/SITE-042
     ```
 
     The `site_id` field in the response should change to `"SITE-042"`. The other fields stay the same.

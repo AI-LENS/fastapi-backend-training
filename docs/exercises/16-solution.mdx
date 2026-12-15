@@ -7,7 +7,7 @@ description: "Token refresh endpoint."
 
 ## Solution
 
-```python app/schemas/auth.py
+```python app/schemas/auth.py {1-2,5-7}
 class RefreshRequest(BaseModel):
     refresh_token: str
 
@@ -17,7 +17,7 @@ class AccessTokenOut(BaseModel):
     token_type: str = "bearer"
 ```
 
-```python app/services/auth_service.py
+```python app/services/auth_service.py {1-8}
 async def refresh(db: AsyncSession, refresh_token: str) -> str:
     payload = decode_token(refresh_token)
     if payload.get("type") != "refresh":
@@ -28,7 +28,7 @@ async def refresh(db: AsyncSession, refresh_token: str) -> str:
     return issue_access_token(user)
 ```
 
-```python app/routers/auth.py
+```python app/routers/auth.py {1-4}
 @router.post("/refresh", response_model=AccessTokenOut)
 async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db_session)):
     access = await auth_service.refresh(db, payload.refresh_token)
@@ -38,6 +38,7 @@ async def refresh(payload: RefreshRequest, db: AsyncSession = Depends(get_db_ses
 ## Try it
 
 ```bash
+# macOS and Linux
 REFRESH=$(curl -sX POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@example.com","password":"admin"}' | jq -r .refresh_token)
@@ -45,6 +46,19 @@ REFRESH=$(curl -sX POST http://localhost:8000/api/v1/auth/login \
 curl -X POST http://localhost:8000/api/v1/auth/refresh \
   -H "Content-Type: application/json" \
   -d "{\"refresh_token\": \"$REFRESH\"}" | jq
+```
+
+```powershell
+# Windows (PowerShell)
+$body = '{"email":"admin@example.com","password":"admin"}'
+$REFRESH = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+  -H "Content-Type: application/json" `
+  --data-binary '@-' | ConvertFrom-Json).refresh_token
+
+$refreshBody = @{ refresh_token = $REFRESH } | ConvertTo-Json -Compress
+$refreshBody | curl.exe -X POST http://localhost:8000/api/v1/auth/refresh `
+  -H "Content-Type: application/json" `
+  --data-binary '@-' | uv run python -m json.tool
 ```
 
 ## Notes

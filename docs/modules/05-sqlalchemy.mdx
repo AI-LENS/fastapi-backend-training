@@ -49,7 +49,7 @@ uv add "sqlalchemy[asyncio]>=2.0" aiosqlite
 
 ### Step 2 — Add the database URL to settings
 
-```python app/config.py {16-17}
+```python app/config.py
 class Settings(BaseSettings):
     # ...existing...
 
@@ -99,7 +99,7 @@ async def close_db() -> None:
 
 ### Step 4 — Wire engine into lifespan
 
-```python app/main.py {3, 14-21}
+```python app/main.py
 # imports
 from app.database import close_db
 
@@ -155,9 +155,17 @@ async def lifespan(app: FastAPI):
   </Step>
   <Step title="Examine the DB">
     ```bash
+    # macOS and Linux
     ls -la enrollment.db
     sqlite3 enrollment.db ".tables"
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    Get-Item enrollment.db
+    uv run python -c "import sqlite3; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(db.execute('SELECT name FROM sqlite_master WHERE type = ?', ('table',)).fetchall())"
+    ```
+
     No tables yet — that's Module 06.
   </Step>
   <Step title="Set echo=True briefly">
@@ -216,17 +224,30 @@ async def lifespan(app: FastAPI):
 </Tabs>
 
 ## Verify
+
 ```bash
+# macOS and Linux
 curl -i http://localhost:8000/health/db
 # HTTP/1.1 200 OK
 # {"db":"ok"}
-
-# To simulate failure: rename enrollment.db while server runs, hit endpoint
-mv enrollment.db enrollment.db.bak
-curl -i http://localhost:8000/health/db
-# HTTP/1.1 503
-mv enrollment.db.bak enrollment.db
 ```
+
+```powershell
+# Windows (PowerShell)
+curl.exe -i http://localhost:8000/health/db
+# HTTP/1.1 200 OK
+# {"db":"ok"}
+```
+
+<Card title="503 Service Unavailable">
+  To simulate a database failure, temporarily replace the `await db.execute(text("SELECT 1"))` line inside the `try` block with this line.
+
+  ```python
+  raise SQLAlchemyError("Simulated database failure")
+  ```
+
+  After Uvicorn reloads or restarts, run the same health-check command again. Expect `503 Service Unavailable` with `{"detail": {"db": "unreachable"}}`. Restore the original `SELECT 1` line when you finish.
+</Card>
 
 ## Insight
 

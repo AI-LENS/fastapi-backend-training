@@ -7,7 +7,7 @@ description: "Audit denied access attempts."
 
 ## Solution
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {7-19,30-39,42-55}
 async def get_screening(uow, *, screening_id: UUID, user: User) -> Screening:
     async with uow:
         screening = await repo.get_by_id(uow.session, screening_id)
@@ -26,6 +26,7 @@ async def get_screening(uow, *, screening_id: UUID, user: User) -> Screening:
                     "screening_site": screening.site_id,
                 },
             )
+            await uow.session.commit()  # The denied request has made no business writes.
             raise ScreeningNotFound(f"Screening {screening_id} not found")
         return screening
 
@@ -33,10 +34,20 @@ async def get_screening(uow, *, screening_id: UUID, user: User) -> Screening:
 async def cancel_screening(uow, *, screening_id, user):
     async with uow:
         screening = await repo.get_by_id(uow.session, screening_id)
-        if screening is None or not permissions.can_access_screening(user, screening):
-            # Same audit-deny pattern
-            ...
-            raise ScreeningNotFound(...)
+        if screening is None:
+            raise ScreeningNotFound(f"Screening {screening_id} not found")
+        if not permissions.can_access_screening(user, screening):
+            await audit.append(
+                uow.session,
+                actor_id=str(user.id),
+                actor_role=user.role,
+                action="screening.access_denied",
+                resource_type="screening",
+                resource_id=str(screening_id),
+                metadata={"operation": "cancel", "user_site": user.site_id, "screening_site": screening.site_id},
+            )
+            await uow.session.commit()  # The denied request has made no business writes.
+            raise ScreeningNotFound(f"Screening {screening_id} not found")
         if not permissions.can_modify_screening(user, screening):
             await audit.append(
                 uow.session,
@@ -51,6 +62,7 @@ async def cancel_screening(uow, *, screening_id, user):
                     "screening_site": screening.site_id,
                 },
             )
+            await uow.session.commit()  # The denied request has made no business writes.
             raise Forbidden("You cannot modify this screening")
         # ... rest
 ```
@@ -59,7 +71,7 @@ async def cancel_screening(uow, *, screening_id, user):
 
 A single `screening.modify_denied` is noise. Twenty in five minutes from the same actor is a clear probe pattern — and now you can detect it with a query:
 
-```sql
+```sql {1-6}
 SELECT actor_id, action, COUNT(*)
 FROM audit_logs
 WHERE action LIKE '%_denied'
@@ -71,6 +83,8 @@ HAVING COUNT(*) > 5;
 Module 26c (monitoring) wires alerts on top of patterns like this.
 
 ## Notes
+
+Commit a denial audit before raising, while the session has no business writes. An exception leaving the UoW would otherwise roll back that audit entry.
 
 <AccordionGroup>
   <Accordion title="The audit row commits even though the business operation is rejected — is that right?">

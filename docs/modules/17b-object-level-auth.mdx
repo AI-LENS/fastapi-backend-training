@@ -33,7 +33,11 @@ If your app returns Bob's screening, you have **Broken Object-Level Authorizatio
 
 ```python
 @router.get("/{screening_id}", response_model=ScreeningResponse)
-async def get_screening(screening_id: UUID, user = Depends(get_current_user), ...):
+async def get_screening(
+    screening_id: UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
     return await service.get_screening(db, screening_id)
 ```
 
@@ -255,7 +259,8 @@ async def enroll(
 <Steps>
   <Step title="Submit a screening as Alice (SITE-001)">
     ```bash
-    ALICE=$(curl -sX POST .../auth/login -d '{"email":"alice@example.com","password":"alice"}' | jq -r .access_token)
+    # macOS and Linux
+    ALICE=$(curl -sX POST http://localhost:8000/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"alice@example.com","password":"alice"}' | jq -r .access_token)
 
     SID=$(curl -sX POST http://localhost:8000/api/v1/screenings \
       -H "Authorization: Bearer $ALICE" \
@@ -263,34 +268,90 @@ async def enroll(
       -d '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}' | jq -r .id)
     echo "Alice's screening: $SID"
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"email":"alice@example.com","password":"alice"}'
+    $ALICE = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).access_token
+
+    $body = '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
+    $SID = ($body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+      -H "Authorization: Bearer $ALICE" `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).id
+    Write-Output "Alice's screening: $SID"
+    ```
   </Step>
   <Step title="Bob (SITE-002) tries to read it">
     ```bash
-    BOB=$(curl -sX POST .../auth/login -d '{"email":"bob@example.com","password":"bob"}' | jq -r .access_token)
+    # macOS and Linux
+    BOB=$(curl -sX POST http://localhost:8000/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"bob@example.com","password":"bob"}' | jq -r .access_token)
 
     curl -i -H "Authorization: Bearer $BOB" http://localhost:8000/api/v1/screenings/$SID
+    # 404 — Bob can't see Alice's screening, AND can't tell it exists
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"email":"bob@example.com","password":"bob"}'
+    $BOB = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).access_token
+
+    curl.exe -i -H "Authorization: Bearer $BOB" "http://localhost:8000/api/v1/screenings/$SID"
     # 404 — Bob can't see Alice's screening, AND can't tell it exists
     ```
   </Step>
   <Step title="Sponsor reads it — should succeed">
     ```bash
-    ADMIN=$(curl -sX POST .../auth/login -d '{"email":"admin@example.com","password":"admin"}' | jq -r .access_token)
+    # macOS and Linux
+    ADMIN=$(curl -sX POST http://localhost:8000/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"admin@example.com","password":"admin"}' | jq -r .access_token)
     curl -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/screenings/$SID | jq
+    # 200 with full data
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"email":"admin@example.com","password":"admin"}'
+    $ADMIN = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).access_token
+    curl.exe -H "Authorization: Bearer $ADMIN" "http://localhost:8000/api/v1/screenings/$SID" | uv run python -m json.tool
     # 200 with full data
     ```
   </Step>
   <Step title="Bob tries to submit at SITE-001">
     ```bash
+    # macOS and Linux
     curl -i -X POST http://localhost:8000/api/v1/screenings \
       -H "Authorization: Bearer $BOB" \
       -H "Content-Type: application/json" \
       -d '{"site_id":"SITE-001","candidate_initials":"XX","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
     # 403 — coordinators can only submit for their own site
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"XX","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
+    $body | curl.exe -i -X POST http://localhost:8000/api/v1/screenings `
+      -H "Authorization: Bearer $BOB" `
+      -H "Content-Type: application/json" `
+      --data-binary '@-'
+    # 403 — coordinators can only submit for their own site
+    ```
   </Step>
   <Step title="List as Alice, try to widen">
     ```bash
+    # macOS and Linux
     curl -H "Authorization: Bearer $ALICE" 'http://localhost:8000/api/v1/screenings?site_id=SITE-002'
+    # Returns ONLY SITE-001 screenings — query parameter ignored
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -H "Authorization: Bearer $ALICE" 'http://localhost:8000/api/v1/screenings?site_id=SITE-002'
     # Returns ONLY SITE-001 screenings — query parameter ignored
     ```
   </Step>

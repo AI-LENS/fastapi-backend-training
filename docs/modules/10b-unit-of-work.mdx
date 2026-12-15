@@ -12,7 +12,7 @@ description: "Explicit transaction boundaries owned by services. The pattern tha
 Right now your repos look like this:
 
 ```python
-async def create(db, ...):
+async def create(db, screening):
     db.add(screening)
     await db.commit()       # ← repo commits
     await db.refresh(screening)
@@ -229,7 +229,7 @@ async def enroll(
 ### Step 6 — Use `publish_after_commit` for the pipeline trigger
 
 <Note>
-  **Forward reference.** The snippet below previews how UoW will compose with the worker (`BackgroundTaskRunner`, Module 13) and progress manager (`ProgressManager`, Module 15). Don't try to run it yet — `BackgroundTaskRunner`, `ProgressManager`, and `run_eligibility_pipeline` don't exist in your codebase until those later modules. For Module 10b, stop after Step 4's `enroll_screening` UoW shape; revisit this snippet after Module 15.
+  **Forward reference.** The snippet below previews how UoW will work with the worker (Module 13) and progress manager (Module 15). For now, use the service and route pattern in Steps 4 and 5. Revisit the worker hook after Module 15.
 
   When you do wire it up, you'll also need `from app.database import async_session` at the top of `screening_service.py`.
 </Note>
@@ -286,9 +286,16 @@ If `repo.create` raises, the `publish_after_commit` registration is discarded al
 <Steps>
   <Step title="Submit a screening with a bad site_id">
     ```bash
+    # macOS and Linux
     curl -i -X POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id":"BOGUS","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}'
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"BOGUS","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}'
+    $body | curl.exe -i -X POST http://localhost:8000/api/v1/screenings -H "Content-Type: application/json" --data-binary '@-'
     ```
     400 with `invalid_site`. Crucially: **no orphaned worker job** for a screening that was never created.
   </Step>
@@ -299,7 +306,14 @@ If `repo.create` raises, the `publish_after_commit` registration is discarded al
     ```
     Submit a screening. Server returns 500. Check the DB:
     ```bash
+    # macOS and Linux
     sqlite3 enrollment.db "SELECT COUNT(*) FROM screenings WHERE candidate_initials = 'XY'"
+    # Expect 0 — the row was rolled back
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute(sys.argv[1]), sep='\n')" "SELECT COUNT(*) FROM screenings WHERE candidate_initials = 'XY'"
     # Expect 0 — the row was rolled back
     ```
     Remove the `raise` after testing.
@@ -328,6 +342,8 @@ If `repo.create` raises, the `publish_after_commit` registration is discarded al
 
 ## Exercise
 
+### Task 1 — Refactor cancel and eligibility to use Unit of Work
+
 <Tabs>
   <Tab title="Task">
     Refactor `cancel_screening` (delete) and `update_eligibility` to use `UnitOfWork`.
@@ -346,6 +362,16 @@ If `repo.create` raises, the `publish_after_commit` registration is discarded al
     [Reveal solution →](/exercises/10b-solution)
   </Tab>
 </Tabs>
+
+### Task 2 — Move the remaining database operations to Unit of Work
+
+For this practice task, use `UnitOfWork` for reads as well as writes. Start with the screening and site operations you've built so far.
+
+1. Find the remaining routes that inject `get_db_session` or `get_db`. Switch them to `get_uow` and pass the Unit of Work to the service where applicable. Check `app/routers/screenings.py`, `app/routers/sites.py`, and the database health route if it takes a session directly.
+2. Update the remaining service operations that accept `AsyncSession`. Include submitting, listing, and fetching screenings and the site operations from Module 09. Each operation should use one transaction, even when it calls several repository functions. Keep `AsyncSession` in the repository interfaces and pass them the session from the Unit of Work.
+3. Check startup seeding if your app still opens a session directly to seed sites. Move that transaction to Unit of Work too. The seed operation should leave the commit to its caller, as the other repository writes do.
+
+**Check your work.** Create a screening and read it back in a separate request. Confirm that site listing, filtering, and lookup still work. Force an error after a write in a local test and confirm the change is rolled back. If you migrated site seeding, restart the app and verify the site count stays the same.
 
 ## Insight
 

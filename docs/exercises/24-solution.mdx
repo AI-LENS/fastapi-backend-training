@@ -7,7 +7,7 @@ description: "Startup log of non-secret config."
 
 ## Solution
 
-```python app/config.py
+```python app/config.py {4-6,8-21,23-24}
 class Settings(BaseSettings):
     # ... existing fields ...
 
@@ -31,14 +31,13 @@ class Settings(BaseSettings):
         }
 
     def __repr__(self) -> str:
-        secrets_redacted = {**self.model_dump(), "secret_key": "***", "db_url": "***"}
-        return f"Settings({secrets_redacted})"
+        return f"Settings({self.safe_dump()})"
 ```
 
-```python app/main.py
+```python app/main.py {3}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("startup", **settings.safe_dump())
+    logger.info("startup config=%s", settings.safe_dump())
     # ... rest
 ```
 
@@ -47,7 +46,7 @@ async def lifespan(app: FastAPI):
 ```bash
 uv run uvicorn app.main:app --port 8000
 # Logs include:
-# {"event": "startup", "app_name": "...", "db_dialect": "sqlite", ...}
+# startup config={'app_name': 'Subject Enrollment Service', ..., 'db_dialect': 'sqlite', ...}
 # But NOT: db_url with password, or secret_key
 ```
 

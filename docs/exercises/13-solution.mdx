@@ -7,12 +7,12 @@ description: "Cancel a running pipeline."
 
 ## Solution
 
-```python app/exceptions.py
+```python app/exceptions.py {1-2}
 class NoPipelineRunning(ConflictError):
     code = "no_pipeline_running"
 ```
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {1,4-9,11-16,18-24}
 from app.exceptions import NoPipelineRunning
 
 
@@ -39,7 +39,7 @@ async def cancel_pipeline(
     )
 ```
 
-```python app/routers/screenings.py
+```python app/routers/screenings.py {1-7}
 @router.post("/{screening_id}/cancel-pipeline", response_model=ScreeningResponse)
 async def cancel_pipeline_route(
     screening_id: UUID,

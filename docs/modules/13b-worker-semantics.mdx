@@ -73,7 +73,7 @@ class JobRecord(Base, TimestampMixin):
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
 ```
 
-Generate the migration: `alembic revision --autogenerate -m "add job_records" && alembic upgrade head`.
+Generate the migration with `uv run alembic revision --autogenerate -m "add job_records"`. Review it, then run `uv run alembic upgrade head`.
 
 ### Step 2 — Repository for jobs
 
@@ -332,7 +332,13 @@ async def submit_screening(uow, runner, progress, payload):
   <Step title="Submit a screening">
     Pipeline runs as before. Now check:
     ```bash
+    # macOS and Linux
     sqlite3 enrollment.db "SELECT id, job_type, status, attempts FROM job_records ORDER BY created_at DESC LIMIT 5"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute(sys.argv[1]), sep='\n')" "SELECT id, job_type, status, attempts FROM job_records ORDER BY created_at DESC LIMIT 5"
     ```
     Each pipeline run has a row, with attempts incremented.
   </Step>
@@ -350,7 +356,13 @@ async def submit_screening(uow, runner, progress, payload):
   </Step>
   <Step title="Inspect the DLQ">
     ```bash
+    # macOS and Linux
     sqlite3 enrollment.db "SELECT id, target_id, last_error FROM job_records WHERE status='dead_letter'"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute(sys.argv[1]), sep='\n')" "SELECT id, target_id, last_error FROM job_records WHERE status='dead_letter'"
     ```
     These need human attention. Module 26c discusses alerting on this.
   </Step>
@@ -393,10 +405,10 @@ async def submit_screening(uow, runner, progress, payload):
     1. Schema `JobRecordOut` (id, job_type, target_id, status, attempts, last_error, last_error_at).
     2. Repo `list_filtered(db, *, status=None, limit=50)`.
     3. Route in a new `app/routers/admin.py` (mounted at `/api/v1/admin`).
-    4. Bonus: add `POST /admin/jobs/{id}/retry` that resets the record to `queued` and reschedules. (Permission: sponsors only — Module 17.)
+    4. Bonus: add `POST /admin/jobs/{id}/retry` that resets a dead-letter record to `queued`. Connect it to a worker that can reconstruct the job when you add dispatch. (Permission: sponsors only — Module 17.)
   </Tab>
   <Tab title="Hint">
-    The schema/repo follow patterns you've seen. The retry endpoint just needs to: (1) load the record, (2) reset attempts/status, (3) call `run_with_policy` again with a fresh policy.
+    The schema/repo follow patterns you've seen. The retry endpoint just needs to: (1) load the record, (2) reset attempts/status, (3) persist the reset. Dispatch needs the original job payload and a worker that knows how to handle it.
   </Tab>
   <Tab title="Solution">
     [Reveal solution →](/exercises/13b-solution)

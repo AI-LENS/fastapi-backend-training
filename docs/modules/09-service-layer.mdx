@@ -264,22 +264,45 @@ The route is now a **translator**: domain exceptions → HTTP responses. Module 
 <Steps>
   <Step title="Submit a screening with a bad site_id">
     ```bash
+    # macOS and Linux
     curl -i -X POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id":"BOGUS","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}'
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"BOGUS","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}'
+    $body | curl.exe -i -X POST http://localhost:8000/api/v1/screenings -H "Content-Type: application/json" --data-binary '@-'
+    ```
     Expect 400 with `Site BOGUS is unknown or inactive`.
   </Step>
   <Step title="Try to enroll a non-eligible screening">
-    Submit one (status will be `submitted`, not `eligible`), then:
+    Submit a screening first. Copy its ID into the variable below. It starts in `submitted` status.
     ```bash
-    curl -i -X POST http://localhost:8000/api/v1/screenings/<id>/enroll
+    # macOS and Linux
+    SID='paste-screening-id-here'
+    curl -i -X POST "http://localhost:8000/api/v1/screenings/$SID/enroll"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $SID = 'paste-screening-id-here'
+    curl.exe -i -X POST "http://localhost:8000/api/v1/screenings/$SID/enroll"
     ```
     Expect 422 with `not eligible`.
   </Step>
   <Step title="Manually mark eligible (we're cheating until Module 14)">
+    Use the same terminal and a local training database.
     ```bash
-    sqlite3 enrollment.db "UPDATE screenings SET status='eligible', eligibility_result='eligible' WHERE id='<id>'"
+    # macOS and Linux
+    sqlite3 enrollment.db "UPDATE screenings SET status='eligible', eligibility_result='eligible' WHERE id=replace('$SID', '-', '')"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=rw', uri=True); db.execute(sys.argv[1], (sys.argv[2],)); db.commit()" `
+      "UPDATE screenings SET status='eligible', eligibility_result='eligible' WHERE id=replace(?, '-', '')" "$SID"
     ```
     Then call enroll again — you should get a 200 with a `subject_id` like `"S-A8F3B221"`.
   </Step>
@@ -304,6 +327,8 @@ The route is now a **translator**: domain exceptions → HTTP responses. Module 
 
 ## Exercise
 
+### Task 1 — Update screening eligibility
+
 <Tabs>
   <Tab title="Task">
     Add a service operation: **`update_eligibility(db, screening_id, *, eligible: bool, failed_criteria: list[str])`**.
@@ -325,21 +350,56 @@ The route is now a **translator**: domain exceptions → HTTP responses. Module 
   </Tab>
 </Tabs>
 
+### Task 2 — Apply the service layer to sites
+
+Refactor the sites endpoints using the same route → service → repository flow you used for screenings.
+
+1. In `app/repositories/site_repository.py`, check that your Module 08 repository can list sites with the optional `active` filter and fetch one site by ID. Complete either operation if it's missing. Keep the database queries here.
+2. Add `app/services/site_service.py` with operations for listing sites and looking up one site. Handle a missing site as a service error.
+3. Update `app/routers/sites.py` so both routes call the site service. Keep the existing response models, query parameters, and HTTP status codes.
+
+**Check your work.** Call `GET /api/v1/sites` with and without `?active=true`. Then call `GET /api/v1/sites/{site_id}` with a known ID and an unknown ID. The known site should return `200`, and the unknown site should return `404`.
+
 ## Verify
+
+Use these commands to verify Task 1.
+
 ```bash
-# Set a submitted screening to eligible
-curl -i -X POST http://localhost:8000/api/v1/screenings/<id>/_set_eligibility \
+# macOS and Linux
+# Use the ID of a submitted screening.
+SID='paste-screening-id-here'
+curl -i -X POST "http://localhost:8000/api/v1/screenings/$SID/_set_eligibility" \
   -H "Content-Type: application/json" \
   -d '{"eligible": true, "failed_criteria": []}'
 
 # Now enroll succeeds
-curl -i -X POST http://localhost:8000/api/v1/screenings/<id>/enroll
+curl -i -X POST "http://localhost:8000/api/v1/screenings/$SID/enroll"
 # 200 with subject_id
 
 # Try to set eligibility again — should be 409
-curl -i -X POST http://localhost:8000/api/v1/screenings/<id>/_set_eligibility \
+curl -i -X POST "http://localhost:8000/api/v1/screenings/$SID/_set_eligibility" \
   -H "Content-Type: application/json" \
   -d '{"eligible": true, "failed_criteria": []}'
+```
+
+```powershell
+# Windows (PowerShell)
+# Use the ID of a submitted screening.
+$SID = 'paste-screening-id-here'
+$body = '{"eligible": true, "failed_criteria": []}'
+$body | curl.exe -i -X POST "http://localhost:8000/api/v1/screenings/$SID/_set_eligibility" `
+  -H "Content-Type: application/json" `
+  --data-binary '@-'
+
+# Now enroll succeeds
+curl.exe -i -X POST "http://localhost:8000/api/v1/screenings/$SID/enroll"
+# 200 with subject_id
+
+# Try to set eligibility again — should be 409
+$body = '{"eligible": true, "failed_criteria": []}'
+$body | curl.exe -i -X POST "http://localhost:8000/api/v1/screenings/$SID/_set_eligibility" `
+  -H "Content-Type: application/json" `
+  --data-binary '@-'
 ```
 
 ## Insight

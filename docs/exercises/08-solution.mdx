@@ -7,7 +7,7 @@ description: "Site repository + clean sites router."
 
 ## Files
 
-```python app/repositories/site_repository.py
+```python app/repositories/site_repository.py {1-3,5,8-13,16-17,20-27}
 """Database access for Sites."""
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +37,7 @@ async def seed(db: AsyncSession, sites: list[Site]) -> int:
     return len(sites)
 ```
 
-```python app/routers/sites.py
+```python app/routers/sites.py {5,13,18}
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,7 +61,7 @@ async def get_site(site_id: str, db: AsyncSession = Depends(get_db)):
     return site
 ```
 
-```python app/main.py
+```python app/main.py {1,4-8,14-17}
 from app.repositories import site_repository
 from app.models.site import Site
 

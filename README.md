@@ -4,14 +4,77 @@ Learn production FastAPI architecture by building a clinical-trial **Subject Enr
 
 ## Setup (one time)
 
-This project uses [**uv**](https://docs.astral.sh/uv/) for Python — a single fast tool that handles Python versions, virtualenvs, and dependencies. Install it once:
+This project uses [**uv**](https://docs.astral.sh/uv/) for Python — a single fast tool that handles Python versions, virtualenvs, and dependencies. Install it once.
+
+**macOS and Linux**
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-# or: brew install uv  (macOS)
+```
+
+If the command above fails on macOS, check whether Homebrew is installed.
+
+```bash
+brew --version
+```
+
+If `brew` is unavailable, install Homebrew and follow the installer’s **Next steps** to add it to your `PATH`.
+
+```bash
+curl -o- https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | bash
+```
+
+Once `brew --version` works, install `uv` with Homebrew.
+
+```bash
+brew install uv
+```
+
+**Windows**
+
+```powershell
+winget install --id=astral-sh.uv -e
+```
+
+If WinGet is unavailable or the install fails, try the standalone installer in PowerShell.
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Verify the `uv` installation in a new terminal.
+
+```bash
+uv --version
 ```
 
 Then:
+
+**Step 1. Install Node.js**
+
+On macOS with Homebrew, install Node.js 24 LTS and add it to the current terminal’s `PATH`.
+
+```bash
+brew install node@24
+export PATH="$(brew --prefix node@24)/bin:$PATH"
+```
+
+On Windows, install Node.js LTS with WinGet.
+
+```powershell
+winget install --id OpenJS.NodeJS.LTS -e
+```
+
+Open a new terminal after the Windows install. Before continuing, verify Node.js and npm.
+
+```text
+node --version
+npm --version
+```
+
+For graphical installers, see the [Node.js and npm setup](docs/quickstart.mdx#run-this-docs-site-locally).
+
+**Step 2. Install the Mintlify CLI**
 
 ```bash
 cd /Users/chaitanyapradeeprepaka/Desktop/Training/backend
@@ -46,7 +109,8 @@ Once `mintlify dev` is running, open [http://localhost:3000](http://localhost:30
 2. **Quickstart** — verify your environment
 3. **Problem statement** — the domain in one page
 4. **Learning path** — see all 36 modules at once
-5. **Module 01: Hello FastAPI** — start coding
+5. **[Module 00: Backend fundamentals](docs/modules/00-backend-fundamentals.mdx)** — learn how backends, HTTP, and REST APIs work
+6. **Module 01: Hello FastAPI** — start coding
 
 Each module follows the same shape:
 

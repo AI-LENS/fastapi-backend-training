@@ -1,0 +1,212 @@
+---
+title: "00 · Backend fundamentals"
+description: "Learn what a backend does, how HTTP works, and why this course uses REST."
+---
+
+<Tip>
+  **25 min** · Follow an API request from the app to the backend and back. You can complete this module without running a server.
+</Tip>
+
+## What does a backend do?
+
+Imagine a trial coordinator opens a hospital's details in an app. The **frontend** is the screen they see and interact with. The **backend** receives the request, checks whether the user is allowed to see the information, reads the data, and sends it back. A **database** keeps records such as hospitals and screenings so they can be retrieved later.
+
+The program making the request is the **client**. A web frontend, a mobile app, or a command-line tool can all be clients. The **server** is the running program that receives requests and sends responses. In this course, that program runs on your computer during development.
+
+```mermaid
+sequenceDiagram
+    participant Client as Coordinator's app
+    participant Backend as Enrollment backend
+    participant Database as Database
+    Client->>Backend: GET /sites/SITE-001
+    Backend->>Database: Look up SITE-001
+    Database-->>Backend: Site record
+    Backend-->>Client: 200 OK with site details
+```
+
+In Module 01 you'll return an example hospital from a Python function. In Modules 05 and 06 you'll connect to a database and start storing real records for the training app.
+
+## Four terms you'll see in this course
+
+| Term | What it means in this course |
+|---|---|
+| **API** | An application programming interface. It's the agreement between client and backend about what the client can ask for, what it must send, and what it can expect back. |
+| **HTTP** | The protocol the client and server use to exchange requests and responses. It defines methods such as `GET` and status codes such as `200`. |
+| **REST** | A way to design an API around things the app manages, such as sites and screenings. |
+| **FastAPI** | The Python framework you'll use to match requests to your functions, validate inputs, and generate interactive API documentation. |
+
+## REST APIs
+
+### What is REST?
+
+You tap **Example Hospital** in the enrollment app. The screen needs its details, so it asks the backend for them.
+
+```text
+GET /sites/SITE-001
+```
+
+Read it as “Show me the details for site `SITE-001`.” `GET` means **read**. `/sites/SITE-001` is the **path** that identifies the hospital. In this course, a *site* is a hospital or clinic running the trial.
+
+**REST** is a way to design an API around this idea. Give each thing the app works with an address, then use standard HTTP actions to work with it. REST calls each thing a **resource**. Here, the resource is the hospital.
+
+### Why do teams use REST?
+
+Once you know how to ask for one hospital, you can ask for another by changing the ID. `GET /sites/SITE-042` still means **read a site**. The same idea works for screenings, where `GET /screenings/{screening_id}` reads one screening. A web app and a mobile app can make those same requests to the same backend. That's useful here because the enrollment app works with records that each have an ID.
+
+### How does it work?
+
+1. The app sends `GET /sites/SITE-001` when you tap the hospital.
+2. The backend reads `SITE-001` from the path and looks up that site.
+3. The backend replies with `200 OK` and the details, such as `{"site_id":"SITE-001","name":"Example Hospital"}`. The app reads the name and displays it. If the site is missing, the database-backed API can reply with `404 Not Found` so the app can show an error message.
+
+The data the backend sends about the hospital is its **representation**. In this example, it's written in JSON. The full name of REST is **Representational State Transfer**.
+
+If the app asks for the site again, it sends the site ID again. Each request includes the information the backend needs to handle it. REST calls this **stateless** communication. The backend can still keep the hospital record in a database.
+
+## Follow a hospital lookup
+
+Suppose a client wants to read the record for `SITE-001` at `http://localhost:8000/sites/SITE-001`. Here's the request in HTTP/1.1 form.
+
+```http
+GET /sites/SITE-001 HTTP/1.1
+Host: localhost:8000
+Accept: application/json
+```
+
+- **Method** — `GET` asks to read something.
+- **Host and port** — `localhost` means your own computer. `8000` is the port the training API listens on.
+- **Path** — `/sites/SITE-001` identifies the site. In the route template `/sites/{site_id}`, `SITE-001` fills the `site_id` path parameter.
+- **Query parameters** — Values after `?` can refine a request. For example, `GET /sites?active=true` could ask a list endpoint to return only active sites.
+- **Headers and body** — Headers carry information about a message. `Accept: application/json` says the client wants a JSON response. A body carries data, such as the fields sent when submitting a new screening. When the client sends JSON, it labels that body with `Content-Type: application/json`. This `GET` request has no body.
+
+An **endpoint** is a method and path the API accepts, such as `GET /sites/{site_id}`. In Module 01, you'll register that method and path with a **route** and write the Python **handler** that runs when a request matches it.
+
+### Read the response
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"site_id":"SITE-001","name":"Example Hospital","active":true}
+```
+
+The first line says how the request turned out. `Content-Type: application/json` tells the client how to read the body. The body contains the site details. `site_id`, `name`, and `active` are field names. JSON writes `true` in lowercase. Python writes the same value as `True`.
+
+### Common HTTP methods
+
+| HTTP method | What the client asks the backend to do |
+|---|---|
+| `GET` | Read one item or a list of items. |
+| `POST` | Send data for the backend to process. `POST /screenings` submits a new screening. |
+| `PUT` | Create or replace an item at a known address. |
+| `PATCH` | Change part of an item, such as one field. |
+| `DELETE` | Remove an item. |
+
+## Why do REST APIs often send JSON?
+
+REST is the API design. HTTP carries the messages. **JSON** and **XML** are two ways to write the data inside a message. A REST API can send either format if it supports that format. Here are the same hospital details written both ways.
+
+```json
+{
+  "site_id": "SITE-001",
+  "name": "Example Hospital",
+  "active": true
+}
+```
+
+```xml
+<site>
+  <site_id>SITE-001</site_id>
+  <name>Example Hospital</name>
+  <active>true</active>
+</site>
+```
+
+JSON is common in web APIs because it represents records and lists directly. The fields above map neatly to a Python dictionary or a JavaScript object, and both languages have built-in tools to read JSON. XML wraps values in tags and is useful for describing the parts of a document or exchanging data with a system that already expects XML. You may also hear about **SOAP**, a messaging protocol that uses XML. XML can appear in both SOAP messages and REST API responses.
+
+This course pairs REST with JSON because our site and screening records are easy to express as fields and lists. The API tells clients which format it sends with the `Content-Type` response header.
+
+The same website can serve **HTML** for pages like Home and About, return **JSON** from an API that provides hospital details, and publish an **XML** sitemap that lists page URLs for search engines. A website can use these formats whether it has one page or many.
+
+## What are HTTP status codes, and why do we need them?
+
+A **status code** is a three-digit number the server sends with its response. It tells the client what happened so the client can decide what to do next. For a hospital lookup, `200` tells the app to show the site. `404` tells it to show a message such as “Site not found.” A `500` can lead the app to show “Something went wrong.” The app can make that decision from the number. The response body can carry the site data or more details about an error.
+
+Here is what a missing site can look like once the API uses a database. `404` is the outcome. The JSON body explains what could not be found.
+
+```http
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"detail":"Site SITE-999 not found"}
+```
+
+The first digit gives you a quick clue. You only need a few of these codes to start.
+
+| Starts with | What it usually means |
+|---|---|
+| `1xx` | The exchange is still in progress. |
+| `2xx` | The request succeeded. |
+| `3xx` | The client may need another step, such as following a new URL. |
+| `4xx` | The request could not be fulfilled. Check the address, login, permissions, or input. |
+| `5xx` | The server ran into a problem while handling the request. |
+
+| Code | Example |
+|---|---|
+| `200 OK` | The lookup worked and the response contains the site. |
+| `201 Created` | A new screening was created. |
+| `204 No Content` | The deletion worked. There is no response body to read. |
+| `401 Unauthorized` | The client needs valid login credentials. |
+| `403 Forbidden` | The client lacks permission to perform the action. |
+| `404 Not Found` | The address or the requested site could not be found. |
+| `405 Method Not Allowed` | The app accepts `GET` at this address and the client tried `POST`. |
+| `422 Unprocessable Content` | FastAPI rejected the input. For example, a field expects a number and you sent a word. |
+| `500 Internal Server Error` | The code handling the request hit an unexpected error. |
+
+## How to read API documentation
+
+1. **Find the endpoint.** Look for the method and path, such as `GET /sites/{site_id}`.
+2. **Check what to send.** Replace `{site_id}` with a real value such as `SITE-001`. Check for any other required inputs.
+3. **Check what comes back.** Look for the success code and response example. In this case, look for `200` and the site details.
+
+In Module 01, you'll follow these steps in FastAPI's interactive docs at `/docs`.
+
+## Exercise — Read an API request
+
+A coordinator wants the details for site `SITE-042`. The next screen will submit a new screening. Write down your answers before opening the checks.
+
+1. What method and path would the client use to read `SITE-042`? What is the value of `site_id`?
+2. The server responds `200 OK` with `{"site_id":"SITE-042","active":false}`. Did the request succeed? What does `false` describe?
+3. Which method and path would submit a new screening? Where would the client put the screening details?
+4. In the later database-backed API, the requested site does not exist. Which status code would you expect?
+5. Which response header tells the client whether the site details are in JSON or XML?
+
+<AccordionGroup>
+  <Accordion title="Check your answers">
+    1. `GET /sites/SITE-042`. The path parameter `site_id` is `SITE-042`.
+    2. Yes. `200` reports success. `false` describes the site's `active` field.
+    3. `POST /screenings`. The screening details go in the request body as JSON.
+    4. `404 Not Found`. Module 01 echoes the requested ID using example data. The database-backed implementation can look up the site and report when it's missing.
+    5. `Content-Type`. For the JSON response above, the value is `application/json`.
+  </Accordion>
+</AccordionGroup>
+
+## Next module
+
+<Card title="Module 01: Hello FastAPI" icon="rocket" href="/modules/01-hello-fastapi">
+  Turn a method and path into your first working Python endpoint.
+</Card>
+
+## Explore more
+
+Use these references when you want to look up a term or go deeper.
+
+- [MDN guide to HTTP messages](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Messages)
+- [MDN reference for HTTP status codes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status)
+- [MDN introduction to HTML](https://developer.mozilla.org/en-US/docs/Web/HTML)
+- [MDN introduction to JSON](https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/JSON)
+- [FastAPI tutorial and interactive docs](https://fastapi.tiangolo.com/tutorial/first-steps/)
+- [Roy Fielding's original REST chapter](https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm)
+- [W3C XML specification](https://www.w3.org/TR/xml/)
+- [Google Search Central guide to XML sitemaps](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)
+- [W3C SOAP specification](https://www.w3.org/TR/soap12-part1/)

@@ -7,41 +7,40 @@ description: "Schemathesis CI job."
 
 ## Solution
 
-```yaml .github/workflows/ci.yml
+```yaml .github/workflows/ci.yml {1-28}
   contract:
     runs-on: ubuntu-latest
     needs: build
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: enrollment
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: enrollment
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U enrollment" --health-interval 10s
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v5
         with:
-          enable-cache: true
-      - run: uv sync --group dev
-      - run: uv add --group dev schemathesis
-      - name: Start API in background
+          context: .
+          tags: enrollment:contract
+          load: true
+      - name: Test the container contract
         run: |
-          ENROLLMENT_DB_URL=postgresql+asyncpg://enrollment:ci@localhost:5432/enrollment \
-          ENROLLMENT_SECRET_KEY=ci-test-secret-32-bytes-long-aaaa \
-          uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          trap 'docker rm -f contract-api >/dev/null 2>&1 || true' EXIT
+          docker run --rm -d --name contract-api -p 8000:8000 \
+            -e ENROLLMENT_SECRET_KEY=ci-test-secret-32-bytes-long-aaaa \
+            -e ENROLLMENT_DB_URL=sqlite+aiosqlite:////tmp/contract.db \
+            enrollment:contract
           for i in {1..30}; do
-            if curl -sf http://localhost:8000/health/live; then exit 0; fi
+            if curl -sf http://localhost:8000/health/ready; then
+              uvx schemathesis run --checks all http://localhost:8000/openapi.json
+              exit $?
+            fi
             sleep 1
           done
+          docker logs contract-api
           exit 1
-      - name: Schemathesis
-        run: uv run schemathesis run --checks all http://localhost:8000/openapi.json
 ```
 
 ## Notes
+
+The contract job builds the same Dockerfile on its own runner. A locally loaded image from the `build` job is available only on that job’s runner.
 
 <AccordionGroup>
   <Accordion title="Why `--checks all`?">
@@ -50,7 +49,7 @@ description: "Schemathesis CI job."
   <Accordion title="Should this job authenticate?">
     Yes for full coverage:
     ```bash
-    schemathesis run --header "Authorization: Bearer $TOKEN" ...
+    uvx schemathesis run --header "Authorization: Bearer $TOKEN" http://localhost:8000/openapi.json
     ```
     Where `$TOKEN` is obtained via a CI login call before running.
   </Accordion>

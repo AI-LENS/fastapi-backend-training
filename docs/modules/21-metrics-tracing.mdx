@@ -238,10 +238,10 @@ You instantly see "the INSERT is 25ms — that's where the time goes". That's di
 from opentelemetry import trace
 tracer = trace.get_tracer(__name__)
 
-async def submit_screening(...):
+async def submit_screening(uow, *, user, payload):
     with tracer.start_as_current_span("screening.submit_screening") as span:
         span.set_attribute("site_id", payload.site_id)
-        # ... work ...
+        ...  # Keep the existing submission logic here.
 ```
 
 The full OTel setup is `uv add opentelemetry-instrumentation-fastapi` and a one-line auto-instrumentation. We mention it here; production setup is in Module 26c.
@@ -271,7 +271,13 @@ The full OTel setup is `uv add opentelemetry-instrumentation-fastapi` and a one-
   </Step>
   <Step title="View raw metrics">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/metrics
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/metrics
     ```
     You'll see lines like:
     ```
@@ -311,13 +317,13 @@ The full OTel setup is `uv add opentelemetry-instrumentation-fastapi` and a one-
   <Tab title="Task">
     Add a **`worker_queue_size`** gauge that updates whenever a job is submitted or completes.
 
-    1. Set `worker_queue_size.set(len(self._tasks))` in `BackgroundTaskRunner.submit` and at the end of the inner `runner` coroutine.
+    1. Update `worker_queue_size` when a task is submitted and in a done callback after its state changes to finished.
     2. Submit a few screenings rapidly and observe the gauge value via `/metrics`.
 
     Optional: visualize it via Grafana (Module 26c).
   </Tab>
   <Tab title="Hint">
-    The `task_runner` already tracks tasks in `self._tasks`. Update the gauge after each insertion/completion. Use `worker_queue_size.set(len(...))`, not `.inc()` — the value is absolute.
+    The runner already tracks tasks in `self._tasks`. Count only tasks whose `done()` is false. Set the gauge to that count after each submission and completion.
   </Tab>
   <Tab title="Solution">
     [Reveal solution →](/exercises/21-solution)

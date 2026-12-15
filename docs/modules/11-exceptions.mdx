@@ -225,7 +225,13 @@ That's it. Three lines. The handler does the rest.
 <Steps>
   <Step title="Force a not-found">
     ```bash
+    # macOS and Linux
     curl -i http://localhost:8000/api/v1/screenings/00000000-0000-0000-0000-000000000000
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i http://localhost:8000/api/v1/screenings/00000000-0000-0000-0000-000000000000
     ```
     Response body:
     ```json
@@ -283,7 +289,15 @@ That's it. Three lines. The handler does the rest.
 
 ## Verify
 ```bash
+# macOS and Linux
 curl -i http://localhost:8000/api/v1/sites/BOGUS
+# 404 with envelope:
+# { "error": { "code": "site_not_found", "message": "...", "details": { "site_id": "BOGUS" } } }
+```
+
+```powershell
+# Windows (PowerShell)
+curl.exe -i http://localhost:8000/api/v1/sites/BOGUS
 # 404 with envelope:
 # { "error": { "code": "site_not_found", "message": "...", "details": { "site_id": "BOGUS" } } }
 ```

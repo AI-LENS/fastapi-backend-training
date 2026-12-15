@@ -42,8 +42,9 @@ The problem:
 ```python
 async with uow:
     screening = await repo.create(...)
-    # SYSTEM CRASHES HERE — DB committed, queue not notified
-    await queue.publish("eligibility-pipeline", screening.id)
+
+# A crash here leaves the committed screening without a queued job.
+await queue.publish("eligibility-pipeline", screening.id)
 ```
 
 The fix: write the **publish intent** to an outbox table *in the same transaction* as the business write. A separate poller process drains the outbox and actually publishes to the queue.
@@ -60,7 +61,7 @@ The fix: write the **publish intent** to an outbox table *in the same transactio
      └── UPDATE outbox SET published_at=now() WHERE id=...
 ```
 
-Now: if the API crashes between commit and publish, the outbox row stays. Poller picks it up on the next iteration. **Exactly-once publish semantics.**
+Now: if the API crashes between commit and publish, the outbox row stays. Poller picks it up on the next iteration. A crash after publishing and before marking the row published can cause a second delivery. Use a stable job ID and a worker that can safely handle a repeat.
 
 ## Walkthrough
 
@@ -68,7 +69,7 @@ Now: if the API crashes between commit and publish, the outbox row stays. Poller
 
 ```python app/models/outbox.py
 """Outbox table for reliable event publishing."""
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, JSON, String
@@ -94,7 +95,7 @@ class OutboxEvent(Base):
     )
 ```
 
-(Don't forget the `from datetime import datetime, timezone` import.) Generate and apply the migration before continuing — the drainer in Part 4 needs the table to exist:
+Import `app.models.outbox` in Alembic’s `env.py`, then generate and apply the migration before starting the drainer.
 
 ```bash
 uv run alembic revision --autogenerate -m "add outbox table"
@@ -224,6 +225,10 @@ async def lifespan(app: FastAPI):
     )
     yield
     drainer_task.cancel()
+    try:
+        await drainer_task
+    except asyncio.CancelledError:
+        pass
     # ...
 ```
 
@@ -257,7 +262,7 @@ The outbox drainer changes one line:
 
 ```python
 # Instead of: await run_eligibility_pipeline(...)
-await arq_pool.enqueue_job("eligibility_pipeline", str(screening_id))
+await arq_pool.enqueue_job("eligibility_pipeline", str(screening_id), _job_id=str(event.id))
 ```
 
 Everything else stays. **The architecture survived the upgrade.** That's the point.
@@ -296,7 +301,13 @@ Everything else stays. **The architecture survived the upgrade.** That's the poi
   </Step>
   <Step title="Inspect the outbox">
     ```bash
+    # macOS and Linux
     sqlite3 enrollment.db "SELECT id, event_type, published_at FROM outbox ORDER BY created_at DESC LIMIT 5"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute(sys.argv[1]), sep='\n')" "SELECT id, event_type, published_at FROM outbox ORDER BY created_at DESC LIMIT 5"
     ```
     Most are published; one or two might be in-flight.
   </Step>
@@ -332,7 +343,7 @@ Everything else stays. **The architecture survived the upgrade.** That's the poi
     Bonus: configure Arq's retry semantics to match the production worker policy from Module 13b.
   </Tab>
   <Tab title="Hint">
-    `await arq_pool.enqueue_job("eligibility_pipeline", str(screening_id), _job_id=str(uuid4()), _defer_until=...)`. Set `max_tries`, `retry_delay` for backoff.
+    Use `_job_id=str(event.id)` when you call `arq_pool.enqueue_job`. Use `max_tries` to cap attempts and `Retry(defer=...)` inside the worker when an error should be retried.
   </Tab>
   <Tab title="Solution">
     [Reveal solution →](/exercises/28-solution)

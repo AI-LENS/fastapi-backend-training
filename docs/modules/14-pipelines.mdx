@@ -231,27 +231,61 @@ The worker is now thin — it owns transitions and persistence. The pipeline own
 <Steps>
   <Step title="Submit an eligible screening">
     ```bash
+    # macOS and Linux
     curl -sX POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}' | jq -r .id
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+    ($body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).id
     ```
     Within a moment, status → `eligible`. `failed_criteria` is `[]`.
   </Step>
   <Step title="Submit an ineligible screening">
     ```bash
+    # macOS and Linux
     curl -sX POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id":"SITE-001","candidate_initials":"BB","age":17,"sex":"F","diagnosis":"Hypertension","medications":[],"is_pregnant":true,"has_liver_disease":false,"in_other_trial":false}' | jq -r .id
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"BB","age":17,"sex":"F","diagnosis":"Hypertension","medications":[],"is_pregnant":true,"has_liver_disease":false,"in_other_trial":false}'
+    ($body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).id
+    ```
     Status → `ineligible`. Check the row:
     ```bash
-    sqlite3 enrollment.db "SELECT failed_criteria FROM screenings WHERE id='<id>'"
+    # macOS and Linux
+    SID='paste-the-ineligible-screening-id-here'
+    sqlite3 enrollment.db "SELECT failed_criteria FROM screenings WHERE id=replace('$SID', '-', '')"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $SID = 'paste-the-ineligible-screening-id-here'
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute(sys.argv[1]), sep='\n')" "SELECT failed_criteria FROM screenings WHERE id=replace('$SID', '-', '')"
     ```
     You'll see a JSON array: `["age","diagnosis","medications","pregnancy"]`.
   </Step>
   <Step title="Try enrolling the eligible one">
     ```bash
-    curl -X POST http://localhost:8000/api/v1/screenings/<eligible-id>/enroll | jq
+    # macOS and Linux
+    SID='paste-the-eligible-screening-id-here'
+    curl -X POST "http://localhost:8000/api/v1/screenings/$SID/enroll" | jq
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $SID = 'paste-the-eligible-screening-id-here'
+    curl.exe -X POST "http://localhost:8000/api/v1/screenings/$SID/enroll" | uv run python -m json.tool
     ```
     `subject_id` is generated.
   </Step>
@@ -301,11 +335,24 @@ The worker is now thin — it owns transitions and persistence. The pipeline own
 
 ## Verify
 ```bash
+# macOS and Linux
 SID=$(curl -sX POST http://localhost:8000/api/v1/screenings -H "Content-Type: application/json" \
   -d '{"site_id":"SITE-001","candidate_initials":"MM","age":40,"sex":"M","diagnosis":"Type 2 Diabetes","medications":["metformin"]}' | jq -r .id)
 
 sleep 1
 curl -s http://localhost:8000/api/v1/screenings/$SID | jq '{status, failed_criteria}'
+# Expect: status="ineligible", failed_criteria=["sex"]
+```
+
+```powershell
+# Windows (PowerShell)
+$body = '{"site_id":"SITE-001","candidate_initials":"MM","age":40,"sex":"M","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+$SID = ($body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+  -H "Content-Type: application/json" `
+  --data-binary '@-' | ConvertFrom-Json).id
+
+Start-Sleep -Seconds 1
+curl.exe -s "http://localhost:8000/api/v1/screenings/$SID" | ConvertFrom-Json | Select-Object status, failed_criteria | ConvertTo-Json
 # Expect: status="ineligible", failed_criteria=["sex"]
 ```
 

@@ -184,20 +184,40 @@ That's it. `main.py` is back to being scannable.
   </Step>
   <Step title="List active sites only">
     ```bash
+    # macOS and Linux
     curl 'http://localhost:8000/sites?active=true'
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe 'http://localhost:8000/sites?active=true'
+    ```
+
     Returns 2 sites.
   </Step>
   <Step title="List screenings filtered by site">
     Submit one or two POST /screenings first, then:
     ```bash
+    # macOS and Linux
     curl 'http://localhost:8000/screenings?site_id=SITE-001&limit=10'
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe 'http://localhost:8000/screenings?site_id=SITE-001&limit=10'
     ```
   </Step>
   <Step title="Try a bad UUID">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/screenings/not-a-uuid
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/screenings/not-a-uuid
+    ```
+
     422 with a clear error. You wrote zero parsing code.
   </Step>
 </Steps>
@@ -242,20 +262,63 @@ That's it. `main.py` is back to being scannable.
 
 ## Verify
 ```bash
+# macOS and Linux
+
 # Create a screening
-SID=$(curl -sX POST http://localhost:8000/screenings \
+screeningId=$(curl -sX POST http://localhost:8000/screenings \
   -H "Content-Type: application/json" \
   -d '{"site_id":"SITE-001","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}' \
   | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 
 # Delete it
-curl -i -X DELETE http://localhost:8000/screenings/$SID
+curl -i -X DELETE http://localhost:8000/screenings/$screeningId
 # Expect: HTTP/1.1 204 No Content
 
 # Delete again — should be 404
-curl -i -X DELETE http://localhost:8000/screenings/$SID
+curl -i -X DELETE http://localhost:8000/screenings/$screeningId
 # Expect: HTTP/1.1 404 Not Found
 ```
+
+```powershell
+# Windows (PowerShell)
+
+# Create a screening
+$body = '{"site_id":"SITE-001","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+$screening = $body | curl.exe -sS -X POST http://localhost:8000/screenings `
+  -H "Content-Type: application/json" `
+  --data-binary '@-' | ConvertFrom-Json
+$screeningId = $screening.id
+
+# Delete it
+curl.exe -i -X DELETE "http://localhost:8000/screenings/$screeningId"
+# Expect: HTTP/1.1 204 No Content
+
+# Delete again
+curl.exe -i -X DELETE "http://localhost:8000/screenings/$screeningId"
+# Expect: HTTP/1.1 404 Not Found
+```
+
+<Card title="409 Conflict">
+  <Note>
+    In `app/routers/screenings.py`, temporarily change the initial status in `create_screening` from `submitted` to `reviewing`. Restart the server, then run only the **Create a screening** lines from the block for your operating system above.
+  </Note>
+
+  In the same terminal, send the DELETE request using the saved ID.
+
+  ```bash
+  # macOS and Linux
+  curl -i -X DELETE "http://localhost:8000/screenings/$screeningId"
+  # Expect: HTTP/1.1 409 Conflict
+  ```
+
+  ```powershell
+  # Windows (PowerShell)
+  curl.exe -i -X DELETE "http://localhost:8000/screenings/$screeningId"
+  # Expect: HTTP/1.1 409 Conflict
+  ```
+
+  The response body is `{"detail": "Cannot delete screening in status reviewing"}`. Restore `submitted` as the initial status when you finish.
+</Card>
 
 ## Insight
 

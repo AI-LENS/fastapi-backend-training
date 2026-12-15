@@ -13,16 +13,42 @@ This project uses two core CLI tools:
 | Tool | Version | Check with |
 |---|---|---|
 | uv | 0.5+ | `uv --version` |
-| Poe the Poet | latest via project deps | `poe --version` |
-| Node.js (for Mintlify CLI) | 18+ | `node --version` |
+| Poe the Poet | latest via project deps | `uv run poe --version` |
+| Node.js (for the local docs preview) | LTS, v20.17.0 or later | `node --version` and `npm --version` |
 | A terminal | any | - |
 | An editor (VS Code, Cursor, etc.) | - | - |
 
 <Note>
   If you do not have uv yet, install it once:
+
+  **macOS and Linux**
+
   ```bash
   curl -LsSf https://astral.sh/uv/install.sh | sh
-  # or: brew install uv  (macOS)
+
+  # macOS fallback if the command above fails
+  brew --version
+
+  # If brew is unavailable, install Homebrew and follow the installer's Next steps.
+  curl -o- https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | bash
+
+  # Once brew --version works, install uv with Homebrew.
+  brew install uv
+
+  # Verify the uv installation in a new terminal.
+  uv --version
+  ```
+
+  **Windows (PowerShell)**
+
+  ```powershell
+  winget install --id=astral-sh.uv -e
+
+  # Windows fallback if WinGet is unavailable or the install fails
+  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+  # Verify the uv installation in a new terminal.
+  uv --version
   ```
   uv installs Python itself if you do not have it, so no separate `python` install is needed.
 </Note>
@@ -31,8 +57,10 @@ This project uses two core CLI tools:
 
 <Steps>
   <Step title="Open the training folder">
-    ```bash
-    cd /Users/chaitanyapradeeprepaka/Desktop/Training/backend
+    Open a terminal in your local copy of the training repository. Use the folder that contains `pyproject.toml` and `final-app/`. If your terminal is open elsewhere, replace the example path below with your own.
+
+    ```text
+    cd "path/to/your/training-folder"
     ```
   </Step>
   <Step title="Install project and dev tools">
@@ -46,10 +74,10 @@ This project uses two core CLI tools:
   </Step>
   <Step title="Start the API server">
     ```bash
-    poe dev
+    uv run poe dev
     ```
 
-    `uv run` finds the project's venv automatically, so no activation is needed. `poe dev` expands to the saved dev-server command, so you do not have to remember the full `uvicorn` invocation.
+    `uv run` runs Poe in the project's virtual environment without a separate activation step. Poe's `dev` task starts Uvicorn.
   </Step>
   <Step title="Verify the API">
     Open in your browser:
@@ -63,19 +91,35 @@ This project uses two core CLI tools:
 
 ## See the working reference (run-it-first path)
 
-The complete working app lives in `final-app/`. Run it to see the goal state:
+The complete working app lives in `final-app/`. Start from the training repository root and use the commands for your operating system.
+
+**macOS and Linux**
 
 ```bash
 cd final-app
 uv sync --group dev
 ENROLLMENT_SECRET_KEY=$(openssl rand -hex 32) uv run uvicorn app.main:app --port 8000
-# -> http://localhost:8000/docs
+```
 
-# In another terminal, run all tests
+**Windows PowerShell**
+
+```powershell
+cd final-app
+uv sync --group dev
+$env:ENROLLMENT_SECRET_KEY = (uv run python -c "import secrets; print(secrets.token_hex(32))")
+uv run uvicorn app.main:app --port 8000
+```
+
+Open [http://localhost:8000/docs](http://localhost:8000/docs) after the server starts.
+
+To run the tests, open another terminal in the training repository root.
+
+```text
 cd final-app
 uv run pytest tests/ -v
-# 44 tests pass
 ```
+
+You should see 44 tests pass.
 
 Default users are seeded on first start:
 - `admin@example.com` / `admin` (sponsor)
@@ -85,13 +129,47 @@ Default users are seeded on first start:
 ## Run this docs site locally
 
 <Steps>
+  <Step title="Install Node.js and npm">
+    npm comes with Node.js. Choose the command for your operating system.
+
+    **macOS with Homebrew**
+
+    ```bash
+    brew install node@24
+    export PATH="$(brew --prefix node@24)/bin:$PATH"
+    ```
+
+    **Windows with WinGet**
+
+    ```powershell
+    winget install --id OpenJS.NodeJS.LTS -e
+    ```
+
+    Open a new PowerShell window after the WinGet install.
+
+    If the command fails or you prefer a guided setup, use the installer for your operating system.
+
+    **Node.js LTS installers**
+
+    [Download Node.js LTS](https://nodejs.org/en/download)
+
+    - **macOS:** Open the macOS installer (`.pkg`) and follow the prompts. Open a new Terminal window once it finishes.
+    - **Windows:** Run the Windows installer (`.msi`) for your system and keep the default options, including adding Node.js to `PATH`. Open a new Command Prompt once it finishes.
+
+    Check that both commands print a version number:
+
+    ```text
+    node --version
+    npm --version
+    ```
+  </Step>
   <Step title="Install Mintlify CLI">
     ```bash
     npm i -g mintlify
     ```
   </Step>
   <Step title="Start the docs server">
-    From inside `docs/`:
+    From the training repository root, run these commands:
 
     ```bash
     cd docs
@@ -106,7 +184,7 @@ Default users are seeded on first start:
 
 <Tip>
   Keep two terminal tabs open while you work:
-  - **Tab 1:** the API server (`poe dev`)
+  - **Tab 1:** the API server (`uv run poe dev`)
   - **Tab 2:** anything else (running tests, curl, git...)
 
   This way you always see API logs in one place.
@@ -135,7 +213,7 @@ dev = "uvicorn app.main:app --reload --reload-exclude=.venv,*.log"
 That lets you run the server with:
 
 ```bash
-poe dev
+uv run poe dev
 ```
 
 Use `poe` for commands you want the whole team to run the same way.
@@ -146,17 +224,17 @@ Use `poe` for commands you want the whole team to run the same way.
   <Accordion title="`command not found: uv`">
     Install it: `curl -LsSf https://astral.sh/uv/install.sh | sh` (you may need to restart your shell or `source ~/.zshrc`).
   </Accordion>
-  <Accordion title="`poe dev` says `poe` was not found">
-    Run `uv sync --group dev` first. `poethepoet` is installed as a dev dependency, so a plain `uv sync` may skip it.
+  <Accordion title="`poe` was not found">
+    From the training folder, run `uv sync --group dev`, then `uv run poe dev`.
   </Accordion>
   <Accordion title="Port 8000 already in use">
     Another process is on 8000. Either kill it (`lsof -i :8000` then `kill <PID>`) or run the underlying command manually on a different port: `uv run uvicorn app.main:app --reload --port 8001`.
   </Accordion>
   <Accordion title="Mintlify shows blank or error">
-    Run `mintlify dev` from inside the `docs/` folder, not the project root. The CLI looks for `mint.json` in the current directory.
+    Run `mintlify dev` from `docs/`, where the Mintlify configuration lives.
   </Accordion>
   <Accordion title="I prefer plain pip / venv - can I still use this?">
-    Yes. `uv pip install -e .` (with the project's `pyproject.toml`) installs everything into your active venv classically. But the docs assume `uv run`, `uv sync --group dev`, and `poe dev` going forward.
+    Yes. `uv pip install -e .` (with the project's `pyproject.toml`) installs everything into your active venv classically. But the docs assume `uv sync --group dev` and `uv run poe dev` going forward.
   </Accordion>
 </AccordionGroup>
 
@@ -166,7 +244,7 @@ Use `poe` for commands you want the whole team to run the same way.
   <Card title="Problem statement" icon="book" href="/problem-statement">
     Understand the domain first.
   </Card>
-  <Card title="Module 01: Hello FastAPI" icon="rocket" href="/modules/01-hello-fastapi">
-    Write your first endpoint.
+  <Card title="Module 00: Backend fundamentals" icon="book" href="/modules/00-backend-fundamentals">
+    Learn how clients, servers, and REST APIs work.
   </Card>
 </CardGroup>

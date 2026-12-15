@@ -9,7 +9,7 @@ description: "DELETE /screenings/{id} with status-aware behavior."
 
 Add to `app/routers/screenings.py`:
 
-```python
+```python {1-12}
 @router.delete("/{screening_id}", status_code=204)
 def delete_screening(screening_id: UUID):
     screening = _screenings.get(screening_id)

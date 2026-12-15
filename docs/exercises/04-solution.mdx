@@ -7,7 +7,7 @@ description: "Configurable list limit via settings."
 
 ## Solution
 
-```python app/config.py {18}
+```python app/config.py {4-5}
 class Settings(BaseSettings):
     # ...existing fields...
 
@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     default_list_limit: int = 50
 ```
 
-```python app/routers/screenings.py {1, 17}
+```python app/routers/screenings.py {1,9}
 from app.config import settings
 
 # ...

@@ -7,13 +7,13 @@ description: "Slow-request alert middleware."
 
 ## Solution
 
-```python app/config.py
+```python app/config.py {3}
 class Settings(BaseSettings):
     # ...
     slow_request_ms: int = 500
 ```
 
-```python app/middleware/slow.py
+```python app/middleware/slow.py {1-2,4,6-7,9,12-16,18-32}
 import logging
 import time
 
@@ -48,19 +48,19 @@ class SlowRequestMiddleware(BaseHTTPMiddleware):
         return response
 ```
 
-```python app/main.py
+```python app/main.py {1,5}
 from app.middleware.slow import SlowRequestMiddleware
 
-# Mount AFTER access log so warnings appear AFTER the regular log line
-app.add_middleware(SlowRequestMiddleware)
+# Add the slow logger last so it wraps the access logger.
 app.add_middleware(AccessLogMiddleware)
+app.add_middleware(SlowRequestMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(CORSMiddleware, ...)
 ```
 
 ## Verify
 
-```python
+```python {1-2,4-7}
 # In any route, temporarily:
 import asyncio
 
@@ -71,7 +71,16 @@ async def slow():
 ```
 
 ```bash
+# macOS and Linux
 curl http://localhost:8000/slow
+# Logs:
+# INFO http.access GET /slow -> 200 in 603.1ms
+# WARNING http.slow SLOW: GET /slow took 603.1ms (threshold 500ms)
+```
+
+```powershell
+# Windows (PowerShell)
+curl.exe http://localhost:8000/slow
 # Logs:
 # INFO http.access GET /slow -> 200 in 603.1ms
 # WARNING http.slow SLOW: GET /slow took 603.1ms (threshold 500ms)

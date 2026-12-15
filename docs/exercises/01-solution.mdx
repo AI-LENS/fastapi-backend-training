@@ -13,7 +13,7 @@ Add a `GET /sites/{site_id}` endpoint that echoes the `site_id` and returns hard
 
 ## Reference solution
 
-```python app/main.py {15-21}
+```python app/main.py {21-28}
 """Subject Enrollment Service — entry point."""
 from fastapi import FastAPI
 
@@ -48,7 +48,7 @@ def get_site(site_id: str):
 
 <AccordionGroup>
   <Accordion title="The path parameter name MUST match the function argument name">
-    `{site_id}` in the route string and `site_id: str` in the function signature must use the **exact same name**. If you mismatch them (e.g., `{site_id}` and `def get_site(id: str)`), FastAPI raises an error at startup.
+    `{site_id}` in the route string and `site_id: str` in the function signature must use the **exact same name**. If you use `{site_id}` in the route and `def get_site(id: str)` in the handler, FastAPI treats `id` as a required query parameter. A request to `/sites/SITE-001` without `?id=...` returns `422`.
   </Accordion>
   <Accordion title="Why `: str`?">
     Two reasons:
@@ -69,7 +69,7 @@ def get_site(site_id: str):
 | Mistake | Symptom | Fix |
 |---|---|---|
 | Forgot `{site_id}` braces | Route returns 404 for any ID | Use `@app.get("/sites/{site_id}")` |
-| Used different names in route vs signature | Server fails to start | Match the names exactly |
+| Used different names in route vs signature | Request returns `422` because the required query parameter is missing | Match the names exactly |
 | Returned `site_id` not `{"site_id": site_id}` | Response is `"SITE-001"` not `{"site_id": "SITE-001"}` | Wrap it in a dict |
 | No `--reload` on uvicorn | Changes don't appear | Restart with `--reload` |
 

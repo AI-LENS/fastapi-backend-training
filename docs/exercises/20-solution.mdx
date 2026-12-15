@@ -7,9 +7,10 @@ description: "Pipeline timing logs."
 
 ## Solution
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {1-3,5,11-12,16-18,32-40,42,50-53}
 import time
 from app.core.logging import get_logger
+from app.middleware.request_id import get_request_id
 
 logger = get_logger(__name__)
 
@@ -17,23 +18,34 @@ logger = get_logger(__name__)
 async def run_eligibility_pipeline(runner, db_factory, progress, screening_id):
     async def _job():
         async with db_factory() as db:
-            screening = await get_screening_unchecked(db, screening_id)  # internal helper
-            if screening.status != "submitted":
+            screening = await repo.get_by_id(db, screening_id)
+            if screening is None or screening.status != "submitted":
                 return
             await repo.update_status(db, screening, status="reviewing")
 
-            logger.info("pipeline.started", screening_id=str(screening_id))
+            request_id = get_request_id()
+            logger.info("pipeline.started screening_id=%s request_id=%s", screening_id, request_id)
             start = time.monotonic()
 
+            async def on_stage(result):
+                await progress.emit(
+                    screening_id,
+                    ProgressEvent(
+                        event_type="stage_complete",
+                        screening_id=str(screening_id),
+                        stage=result.name,
+                        passed=result.passed,
+                        reason=result.reason,
+                    ),
+                )
+
             try:
-                outcome = await run_pipeline(screening, on_stage_complete=...)
+                outcome = await run_pipeline(screening, on_stage_complete=on_stage)
             except Exception as exc:
                 duration_ms = round((time.monotonic() - start) * 1000, 1)
                 logger.error(
-                    "pipeline.failed",
-                    screening_id=str(screening_id),
-                    duration_ms=duration_ms,
-                    error=str(exc),
+                    "pipeline.failed screening_id=%s duration_ms=%.1f error=%s request_id=%s",
+                    screening_id, duration_ms, type(exc).__name__, request_id,
                 )
                 raise
 
@@ -46,11 +58,18 @@ async def run_eligibility_pipeline(runner, db_factory, progress, screening_id):
             )
 
             logger.info(
-                "pipeline.completed",
-                screening_id=str(screening_id),
-                duration_ms=duration_ms,
-                eligible=outcome.eligible,
-                failed_count=len(outcome.failed_criteria),
+                "pipeline.completed screening_id=%s duration_ms=%.1f eligible=%s failed_count=%s request_id=%s",
+                screening_id, duration_ms, outcome.eligible, len(outcome.failed_criteria), request_id,
+            )
+
+            await progress.emit(
+                screening_id,
+                ProgressEvent(
+                    event_type="pipeline_complete",
+                    screening_id=str(screening_id),
+                    eligible=outcome.eligible,
+                    failed_criteria=outcome.failed_criteria,
+                ),
             )
 
     runner.submit(screening_id, _job)
@@ -58,14 +77,14 @@ async def run_eligibility_pipeline(runner, db_factory, progress, screening_id):
 
 ## Verify
 
-Submit a screening. The Uvicorn console shows three structured log lines:
+Submit a screening and look for these messages in `app.log`.
 
-```json
-{"event":"pipeline.started","screening_id":"...","request_id":"...",...}
-{"event":"pipeline.completed","screening_id":"...","duration_ms":12.4,"eligible":true,"failed_count":0,"request_id":"...",...}
+```text
+pipeline.started screening_id=... request_id=...
+pipeline.completed screening_id=... duration_ms=12.4 eligible=True failed_count=0 request_id=...
 ```
 
-The `request_id` matches the originating POST — that's the value of context propagation through the worker.
+Compare `request_id` with the `X-Request-ID` response header on the POST. If the pipeline raises, look for `pipeline.failed` at `ERROR` level instead of `pipeline.completed`.
 
 ## Notes
 

@@ -90,7 +90,7 @@ def get_app_state(request: Request):
 
 ### Step 2 — Use it everywhere
 
-```python app/routers/screenings.py {3, 11}
+```python app/routers/screenings.py {1,4}
 from app.dependencies import get_db_session
 
 # replace `db: AsyncSession = Depends(get_db)`
@@ -183,10 +183,20 @@ We'll lean on this hard in Module 23.
 <Steps>
   <Step title="Send a request with the source header">
     ```bash
+    # macOS and Linux
     curl -X POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -H "X-Request-Source: terminal-test" \
       -d '{"site_id":"SITE-001","candidate_initials":"CD","age":35,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"CD","age":35,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
+    $body | curl.exe -X POST http://localhost:8000/api/v1/screenings `
+      -H "Content-Type: application/json" `
+      -H "X-Request-Source: terminal-test" `
+      --data-binary '@-'
     ```
     Watch the API server log: it shows `meta={'source': 'terminal-test', 'service_version': '0.4.0'}`.
   </Step>
@@ -244,10 +254,20 @@ We'll lean on this hard in Module 23.
 
 ## Verify
 ```bash
+# macOS and Linux
 curl 'http://localhost:8000/api/v1/screenings?limit=2&offset=0'
 # Returns at most 2 screenings
 
 curl 'http://localhost:8000/api/v1/screenings?limit=999'
+# Capped to 100 by your dep — no DoS via pagination
+```
+
+```powershell
+# Windows (PowerShell)
+curl.exe 'http://localhost:8000/api/v1/screenings?limit=2&offset=0'
+# Returns at most 2 screenings
+
+curl.exe 'http://localhost:8000/api/v1/screenings?limit=999'
 # Capped to 100 by your dep — no DoS via pagination
 ```
 

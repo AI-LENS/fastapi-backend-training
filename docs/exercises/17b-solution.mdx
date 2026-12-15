@@ -7,7 +7,7 @@ description: "Field-level redaction via summary view."
 
 ## Schema
 
-```python app/schemas/screening.py
+```python app/schemas/screening.py {1-7}
 class ScreeningSummaryResponse(BaseModel):
     """Minimal screening view — safe for any authenticated user to see."""
     id: UUID
@@ -19,7 +19,7 @@ class ScreeningSummaryResponse(BaseModel):
 
 ## Service
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {1-2,4-11}
 async def get_screening_summary(uow, screening_id: UUID) -> Screening:
     """No object-level check — the response schema does the redaction.
 
@@ -35,7 +35,7 @@ async def get_screening_summary(uow, screening_id: UUID) -> Screening:
 
 ## Route
 
-```python app/routers/screenings.py
+```python app/routers/screenings.py {1,4-9}
 from app.schemas.screening import ScreeningSummaryResponse
 
 
@@ -50,8 +50,16 @@ async def get_screening_summary(
 ## Verify
 
 ```bash
+# macOS and Linux
 # Bob (SITE-002) gets summary for Alice's (SITE-001) screening
 curl -H "Authorization: Bearer $BOB" http://localhost:8000/api/v1/screenings/$SID/summary | jq
+# Returns minimal fields — no age, no diagnosis, no medications
+```
+
+```powershell
+# Windows (PowerShell)
+# Bob (SITE-002) gets summary for Alice's (SITE-001) screening
+curl.exe -H "Authorization: Bearer $BOB" "http://localhost:8000/api/v1/screenings/$SID/summary" | uv run python -m json.tool
 # Returns minimal fields — no age, no diagnosis, no medications
 ```
 

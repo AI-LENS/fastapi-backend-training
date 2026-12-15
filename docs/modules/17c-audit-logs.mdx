@@ -377,29 +377,56 @@ async def verify_audit_chain(db: AsyncSession = Depends(get_db_session)):
   </Step>
   <Step title="Query the audit log as admin">
     ```bash
+    # macOS and Linux
     curl -H "Authorization: Bearer $ADMIN" 'http://localhost:8000/api/v1/admin/audit?limit=10' | jq
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -H "Authorization: Bearer $ADMIN" 'http://localhost:8000/api/v1/admin/audit?limit=10' | uv run python -m json.tool
     ```
     See the entries — `screening.submitted`, `screening.enrolled` — with metadata and hashes.
   </Step>
   <Step title="Verify the chain">
     ```bash
+    # macOS and Linux
     curl -X POST -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/admin/audit/verify
+    # {"chain_intact": true, "broken_at_seq": null}
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -X POST -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/admin/audit/verify
     # {"chain_intact": true, "broken_at_seq": null}
     ```
   </Step>
   <Step title="Tamper with a row">
+    Use a disposable local training database for this step.
     ```bash
-    sqlite3 enrollment.db "UPDATE audit_logs SET metadata=json_set(metadata, '$.tampered', 'yes') WHERE seq=1"
+    # macOS and Linux
+    sqlite3 enrollment.db "UPDATE audit_logs SET event_metadata=json_set(event_metadata, '\$.tampered', 'yes') WHERE seq=1"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=rw', uri=True); db.execute(sys.argv[1]); db.commit()" "UPDATE audit_logs SET event_metadata=json_set(event_metadata, '`$.tampered', 'yes') WHERE seq=1"
     ```
     Then re-verify:
     ```bash
-    curl -X POST ... /audit/verify
+    # macOS and Linux
+    curl -X POST -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/admin/audit/verify
+    # {"chain_intact": false, "broken_at_seq": 1}
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -X POST -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/admin/audit/verify
     # {"chain_intact": false, "broken_at_seq": 1}
     ```
     The chain is broken from row 1 onward — exactly what we want.
   </Step>
-  <Step title="Heal it (don't do this in production)">
-    Restart the app, do a fresh write — the new entry chains from the corrupted hash, but the corruption marker stays detectable forever.
+  <Step title="Check that later writes preserve the detection">
+    Restart the app and perform a fresh write. The new entry links to the previous stored hash, and verification still detects the changed row.
   </Step>
 </Steps>
 

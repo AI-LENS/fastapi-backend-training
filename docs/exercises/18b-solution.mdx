@@ -7,7 +7,7 @@ description: "Audit-log view permission."
 
 ## Solution
 
-```python app/services/permission_service.py
+```python app/services/permission_service.py {1-14}
 async def ensure_can_view_audit_log(db: AsyncSession, user: User) -> None:
     if user.role == "sponsor":
         return
@@ -20,10 +20,16 @@ async def ensure_can_view_audit_log(db: AsyncSession, user: User) -> None:
         resource_id="all",
         metadata={"user_site": user.site_id},
     )
+    await db.commit()
     raise Forbidden("Only sponsors can view the audit log")
 ```
 
-```python app/routers/admin.py
+```python app/routers/admin.py {1-3,13,16}
+from app.dependencies import get_current_user
+from app.models.user import User
+from app.services import permission_service
+
+
 @router.get("/audit")
 async def list_audit(
     actor_id: str | None = None,
@@ -39,26 +45,44 @@ async def list_audit(
         db, actor_id=actor_id, resource_type=resource_type,
         resource_id=resource_id, action=action, limit=limit,
     )
-    await db.commit()  # commit any deny audits written above
-    return rows
+    return [
+        {
+            "seq": r.seq,
+            "occurred_at": r.occurred_at,
+            "actor_id": r.actor_id,
+            "actor_role": r.actor_role,
+            "action": r.action,
+            "resource_type": r.resource_type,
+            "resource_id": r.resource_id,
+            "metadata": r.event_metadata,   # column is `event_metadata`; expose as "metadata" in JSON
+            "entry_hash": r.entry_hash,
+            "prev_hash": r.prev_hash,
+        }
+        for r in rows
+    ]
 ```
 
 ## Verify
 
 ```bash
+# macOS and Linux
 curl -i -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/admin/audit
-# 403 (after RBAC check)
-
-# If you bypass RBAC by mounting differently:
-curl -i -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/admin/audit
-# 403 — caught by permission_service even without RBAC
+# 403 Forbidden
 ```
+
+```powershell
+# Windows (PowerShell)
+curl.exe -i -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/admin/audit
+# 403 Forbidden
+```
+
+Test `ensure_can_view_audit_log` directly with a coordinator to check that the service raises `Forbidden` and records the denial even when the route guard is not involved.
 
 ## Notes
 
 <AccordionGroup>
   <Accordion title="Defense in depth: RBAC + permission service">
-    The admin router already requires `sponsor` via `require_role`. The permission service repeats the check. Why? **Different access paths.** A future CLI tool that calls `audit.list_filtered` directly bypasses RBAC but still goes through the permission service. Layered defenses survive accidental holes.
+    The admin router already requires `sponsor` via `require_role`. The permission service also protects callers outside HTTP. A future CLI command can call the same guard before reading the audit log.
   </Accordion>
   <Accordion title="Why commit the deny audits?">
     The `Forbidden` exception bubbles up before the route can finish. Without an explicit commit, the audit row is rolled back when the exception handler runs. We commit *before* raising to ensure the deny is recorded.

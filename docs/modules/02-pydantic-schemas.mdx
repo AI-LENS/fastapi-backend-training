@@ -126,7 +126,7 @@ def create_screening(payload: ScreeningCreate):
     Two effects: (1) FastAPI filters the response so only fields declared in `ScreeningResponse` are sent, and (2) `/docs` shows the response schema. Without it, the consumer has to guess the shape.
   </Accordion>
   <Accordion title="`model_config = {'from_attributes': True}`">
-    Tells Pydantic v2: *"You can build me from any object that has matching attributes"* — needed when the source is a SQLAlchemy model (Module 06+) or a `dict`.
+    Tells Pydantic v2 to read fields from object attributes, such as those on a SQLAlchemy model (Module 06+). Pydantic reads dictionary keys directly.
   </Accordion>
   <Accordion title="`status_code=201`">
     HTTP convention: `200` is the default for successful GET/PUT, `201 Created` for POST that creates a resource. Setting it explicitly makes intent clear and shows up in `/docs`.
@@ -141,6 +141,7 @@ def create_screening(payload: ScreeningCreate):
   </Step>
   <Step title="Submit a valid screening">
     ```bash
+    # macOS and Linux
     curl -X POST http://localhost:8000/screenings \
       -H "Content-Type: application/json" \
       -d '{
@@ -152,14 +153,42 @@ def create_screening(payload: ScreeningCreate):
         "medications": ["metformin"]
       }'
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = @'
+    {
+      "site_id": "SITE-001",
+      "candidate_initials": "JD",
+      "age": 42,
+      "sex": "M",
+      "diagnosis": "Type 2 Diabetes",
+      "medications": ["metformin"]
+    }
+    '@
+    $body | curl.exe -X POST http://localhost:8000/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-'
+    ```
+
     You get a JSON response with `id`, `status: "submitted"`, and `created_at`.
   </Step>
   <Step title="Submit invalid data">
     ```bash
+    # macOS and Linux
     curl -X POST http://localhost:8000/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id": "X", "age": 999, "sex": "Z", "diagnosis": "..."}'
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id": "X", "age": 999, "sex": "Z", "diagnosis": "..."}'
+    $body | curl.exe -X POST http://localhost:8000/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-'
+    ```
+
     You get a **422** with field-level errors. **Never wrote that validation yourself.**
   </Step>
   <Step title="Look at /docs">
@@ -230,10 +259,21 @@ curl http://localhost:8000/sites
 # Get one
 curl http://localhost:8000/sites/SITE-001
 # → {"id": "SITE-001", "name": "Mass General", "active": true}
-
-# Confirm /docs shows the response schemas
-open http://localhost:8000/docs
 ```
+
+```powershell
+# Windows (PowerShell)
+
+# List sites
+curl.exe http://localhost:8000/sites
+# → JSON array of three sites
+
+# Get one
+curl.exe http://localhost:8000/sites/SITE-001
+# → {"id": "SITE-001", "name": "Mass General", "active": true}
+```
+
+Open [Swagger UI](http://localhost:8000/docs) and confirm the response schemas are shown.
 
 ## Insight
 

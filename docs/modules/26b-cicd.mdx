@@ -125,8 +125,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
-      - run: uvx pip-audit
-        # `uvx` runs a tool in a temporary, isolated venv — perfect for one-off scans
+      - run: uv export --locked --format requirements-txt --no-hashes --no-emit-project --output-file /tmp/enrollment-requirements.txt
+      - run: uvx pip-audit -r /tmp/enrollment-requirements.txt
 
   build:
     runs-on: ubuntu-latest
@@ -141,9 +141,10 @@ jobs:
           load: true   # load into local docker for the smoke step
       - name: Smoke test the image
         run: |
+          trap 'docker rm -f smoke >/dev/null 2>&1 || true' EXIT
           docker run --rm -d --name smoke -p 8000:8000 \
             -e ENROLLMENT_SECRET_KEY=ci-test-secret-32-bytes-long-aaaa \
-            -e ENROLLMENT_DB_URL=sqlite+aiosqlite:///:memory: \
+            -e ENROLLMENT_DB_URL=sqlite+aiosqlite:////tmp/enrollment-smoke.db \
             enrollment:${{ github.sha }}
           for i in {1..30}; do
             if curl -sf http://localhost:8000/health/live; then
@@ -259,13 +260,28 @@ The `environment: production` setting in GitHub adds approval gates — designat
   </Step>
   <Step title="Test the smoke pattern locally">
     ```bash
+    # macOS and Linux
+    docker build -t enrollment:latest .
     docker run --rm -d --name smoke -p 8000:8000 \
       -e ENROLLMENT_SECRET_KEY=local-test-secret-32-bytes-long-x \
-      -e ENROLLMENT_DB_URL=sqlite+aiosqlite:///:memory: \
+      -e ENROLLMENT_DB_URL=sqlite+aiosqlite:////tmp/enrollment-smoke.db \
       enrollment:latest
 
     sleep 3
     curl http://localhost:8000/health/live
+    docker stop smoke
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    docker build -t enrollment:latest .
+    docker run --rm -d --name smoke -p 8000:8000 `
+      -e ENROLLMENT_SECRET_KEY=local-test-secret-32-bytes-long-x `
+      -e ENROLLMENT_DB_URL=sqlite+aiosqlite:////tmp/enrollment-smoke.db `
+      enrollment:latest
+
+    Start-Sleep -Seconds 3
+    curl.exe http://localhost:8000/health/live
     docker stop smoke
     ```
   </Step>
@@ -284,7 +300,7 @@ The `environment: production` setting in GitHub adds approval gates — designat
     Every commit on main passes all checks. If main is broken, *no one merges* until it's fixed. Violations cause cascading misery. Worth enforcing.
   </Accordion>
   <Accordion title="What about migrations in CI?">
-    The integration tests run them implicitly (the test DB applies them). Production deploys run `alembic upgrade head` as a deploy step before the new app version starts.
+    The Module 23 fixtures create tables from SQLAlchemy models. To check the Alembic migrations, add a separate CI step that runs `uv run alembic upgrade head` against a fresh test database.
   </Accordion>
 </AccordionGroup>
 

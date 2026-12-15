@@ -15,19 +15,22 @@ uv add arq
 
 ### Worker file
 
-```python app/workers/arq_worker.py
+```python app/workers/arq_worker.py {1-4,6,8-10,12-15,18-25,27,29-36,39-43}
 """Standalone Arq worker. Run with: arq app.workers.arq_worker.WorkerSettings"""
 import logging
+import os
 from uuid import UUID
 
 from arq.connections import RedisSettings
 
-from app.config import settings
 from app.database import async_session
 from app.repositories import screening_repository as repo
 from app.pipelines.eligibility import run_pipeline
 
 logger = logging.getLogger(__name__)
+REDIS_SETTINGS = RedisSettings.from_dsn(
+    os.environ.get("ENROLLMENT_REDIS_URL", "redis://localhost:6379")
+)
 
 
 async def eligibility_pipeline(ctx, screening_id: str):
@@ -52,22 +55,21 @@ async def eligibility_pipeline(ctx, screening_id: str):
 
 
 class WorkerSettings:
-    redis_settings = RedisSettings(host="redis" if "redis" in settings.db_url else "localhost", port=6379)
+    redis_settings = REDIS_SETTINGS
     functions = [eligibility_pipeline]
     max_jobs = 10
     max_tries = 3
-    retry_jitter = True
 ```
 
 ### Drainer pivots to Arq
 
-```python app/workers/outbox_drainer.py
+```python app/workers/outbox_drainer.py {1-2,5-6,13-17}
 from arq import create_pool
-from arq.connections import RedisSettings
+from app.workers.arq_worker import REDIS_SETTINGS
 
 
 async def drain_loop(*, interval_s: float = 1.0):
-    arq_pool = await create_pool(RedisSettings(host="localhost", port=6379))
+    arq_pool = await create_pool(REDIS_SETTINGS)
     while True:
         try:
             async with async_session() as db:
@@ -77,6 +79,7 @@ async def drain_loop(*, interval_s: float = 1.0):
                         await arq_pool.enqueue_job(
                             "eligibility_pipeline",
                             event.payload["screening_id"],
+                            _job_id=str(event.id),
                         )
                     await outbox.mark_published(db, event.id)
                 if events:
@@ -89,6 +92,8 @@ async def drain_loop(*, interval_s: float = 1.0):
 
 ### Run it
 
+Start Redis first. The API and worker must use the same `ENROLLMENT_REDIS_URL`. If you changed the drainer signature, update its lifespan call to `drain_loop()`.
+
 ```bash
 # Terminal A: API + drainer
 uv run uvicorn app.main:app --port 8000
@@ -97,7 +102,7 @@ uv run uvicorn app.main:app --port 8000
 uv run arq app.workers.arq_worker.WorkerSettings
 ```
 
-Submit a screening — see drainer enqueue, Arq worker process. Two separate processes, joined by Redis.
+Submit a screening and check the API and worker logs. The drainer queues the job in Redis, and the worker processes it. A production worker also needs a recovery policy for jobs that stop after marking a screening `reviewing`.
 
 ## Notes
 

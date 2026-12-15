@@ -7,7 +7,7 @@ description: "Strict role guards for screening routes."
 
 ## Solution
 
-```python app/dependencies.py
+```python app/dependencies.py {1,4-5,9}
 def require_role(*allowed_roles: str, strict: bool = False):
     """Return a dep that requires at least one of the given roles.
 
@@ -30,44 +30,36 @@ def require_role(*allowed_roles: str, strict: bool = False):
 
 ## Routes
 
-```python app/routers/screenings.py
-@router.post(
-    "",
-    response_model=ScreeningResponse,
-    status_code=201,
-    dependencies=[Depends(require_role("coordinator", strict=True))],   # ← strict
-)
-async def create_screening(...): ...
+Add this argument to the decorators for `create_screening`, `enroll`, and `delete_screening` in `app/routers/screenings.py`. If a decorator already has a coordinator guard, add `strict=True` to that guard.
 
-
-@router.get("", response_model=list[ScreeningResponse])
-async def list_screenings(...): ...
-# No extra guard — both roles can list (object-level filtering in Module 17b)
-
-
-@router.post(
-    "/{screening_id}/enroll",
-    response_model=ScreeningResponse,
-    dependencies=[Depends(require_role("coordinator", strict=True))],
-)
-async def enroll(...): ...
-
-
-@router.delete(
-    "/{screening_id}",
-    status_code=204,
-    dependencies=[Depends(require_role("coordinator", strict=True))],
-)
-async def delete_screening(...): ...
+```python app/routers/screenings.py {1}
+dependencies=[Depends(require_role("coordinator", strict=True))],
 ```
+
+Both roles can still list screenings. Module 17b adds site-level filtering.
 
 ## Verify
 
 ```bash
-ADMIN=$(curl -sX POST .../auth/login -d '{"email":"admin@example.com","password":"admin"}' | jq -r .access_token)
+# macOS and Linux
+ADMIN=$(curl -sX POST http://localhost:8000/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"admin@example.com","password":"admin"}' | jq -r .access_token)
 curl -i -H "Authorization: Bearer $ADMIN" -X POST http://localhost:8000/api/v1/screenings \
   -H "Content-Type: application/json" \
-  -d '{...}'
+  -d '{"site_id":"SITE-001","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+# 403 — sponsor cannot submit, even though it usually has admin override
+```
+
+```powershell
+# Windows (PowerShell)
+$body = '{"email":"admin@example.com","password":"admin"}'
+$ADMIN = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+  -H "Content-Type: application/json" `
+  --data-binary '@-' | ConvertFrom-Json).access_token
+$body = '{"site_id":"SITE-001","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+$body | curl.exe -i `
+  -H "Authorization: Bearer $ADMIN" -X POST http://localhost:8000/api/v1/screenings `
+  -H "Content-Type: application/json" `
+  --data-binary '@-'
 # 403 — sponsor cannot submit, even though it usually has admin override
 ```
 

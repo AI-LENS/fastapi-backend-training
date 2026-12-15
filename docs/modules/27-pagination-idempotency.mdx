@@ -199,7 +199,7 @@ class IdempotencyKey(Base):
     )
 ```
 
-Migration: `uv run alembic revision --autogenerate -m "add idempotency_keys"` then `uv run alembic upgrade head`.
+Import `app.models.idempotency` in Alembic’s `env.py` before generating the migration. Run `uv run alembic revision --autogenerate -m "add idempotency_keys"`, review the revision, then run `uv run alembic upgrade head`.
 
 ### Step 4 — A reusable dep + decorator
 
@@ -216,7 +216,6 @@ def get_idempotency_key(
 
 ```python app/common/idempotency.py
 """Idempotent route helpers."""
-import json
 from collections.abc import Awaitable, Callable
 
 from fastapi.responses import JSONResponse
@@ -252,7 +251,7 @@ async def get_or_store(
         response_status=status,
         response_body=body,
     ))
-    await db.flush()
+    await db.commit()
 
     return JSONResponse(status_code=status, content=body)
 ```
@@ -266,7 +265,7 @@ from app.common import idempotency
 from app.dependencies import get_idempotency_key
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_role("coordinator", strict=True))])
 async def create_screening(
     payload: ScreeningCreate,
     user: User = Depends(get_current_user),
@@ -280,21 +279,18 @@ async def create_screening(
         screening = await service.submit_screening(
             uow, runner, progress, user=user, payload=payload,
         )
-        return 201, {
-            "id": str(screening.id),
-            "status": screening.status,
-            "site_id": screening.site_id,
-            # ... rest of response
-        }
+        return 201, ScreeningResponse.model_validate(screening).model_dump(mode="json")
 
     if idem_key:
         return await idempotency.get_or_store(
-            db, key=idem_key, route="POST /screenings", perform=_perform,
+            db, key=idem_key, route=f"{user.id}:POST /screenings", perform=_perform,
         )
 
     status, body = await _perform()
     return JSONResponse(status_code=status, content=body)
 ```
+
+The route key includes the caller ID so a retry can only reuse that caller’s saved response. This example covers sequential retries. Concurrent requests and a crash between the business commit and the replay-record commit require stronger transactional coordination.
 
 ### What's new
 
@@ -319,18 +315,31 @@ async def create_screening(
   <Step title="Cursor-paginate">
     Submit ~5 screenings. Then:
     ```bash
-    curl -H "Authorization: Bearer $ALICE" \
-      'http://localhost:8000/api/v1/screenings?limit=2'
+    # macOS and Linux
+    PAGE=$(curl -s -H "Authorization: Bearer $ALICE" 'http://localhost:8000/api/v1/screenings?limit=2')
+    echo "$PAGE" | jq
     # Returns 2 items + next_cursor
-    NEXT=$(... | jq -r .next_cursor)
+    NEXT=$(echo "$PAGE" | jq -r .next_cursor)
 
     curl -H "Authorization: Bearer $ALICE" \
       "http://localhost:8000/api/v1/screenings?limit=2&cursor=$NEXT"
     # Returns next 2
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $PAGE = curl.exe -s -H "Authorization: Bearer $ALICE" 'http://localhost:8000/api/v1/screenings?limit=2'
+    $PAGE | uv run python -m json.tool
+    # Returns 2 items + next_cursor
+    $NEXT = ($PAGE | ConvertFrom-Json).next_cursor
+
+    curl.exe -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings?limit=2&cursor=$NEXT"
+    # Returns next 2
+    ```
   </Step>
   <Step title="Test idempotency">
     ```bash
+    # macOS and Linux
     KEY=$(uuidgen)
     BODY='{"site_id":"SITE-001","candidate_initials":"II","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"],"is_pregnant":false,"has_liver_disease":false,"in_other_trial":false}'
 
@@ -346,11 +355,40 @@ async def create_screening(
 
     # Both responses have the same ID
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $KEY = [guid]::NewGuid().ToString()
+    $BODY = '{"site_id":"SITE-001","candidate_initials":"II","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"],"is_pregnant":false,"has_liver_disease":false,"in_other_trial":false}'
+
+    # First request — creates
+    ($BODY | curl.exe `
+      -H "Authorization: Bearer $ALICE" `
+      -H "Idempotency-Key: $KEY" `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' http://localhost:8000/api/v1/screenings | ConvertFrom-Json).id
+
+    # Second request — same response, no new screening
+    ($BODY | curl.exe `
+      -H "Authorization: Bearer $ALICE" `
+      -H "Idempotency-Key: $KEY" `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' http://localhost:8000/api/v1/screenings | ConvertFrom-Json).id
+
+    # Both responses have the same ID
+    ```
   </Step>
   <Step title="Verify only one row in DB">
     ```bash
-    sqlite3 enrollment.db "SELECT COUNT(*) FROM screenings WHERE candidate_initials='II'"
-    # 1
+    # macOS and Linux
+    sqlite3 enrollment.db "SELECT COUNT(*) FROM idempotency_keys WHERE key='$KEY'"
+    # 1 for this key
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3, sys; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute(sys.argv[1]), sep='\n')" "SELECT COUNT(*) FROM idempotency_keys WHERE key='$KEY'"
+    # 1 for this key
     ```
   </Step>
 </Steps>

@@ -7,15 +7,16 @@ description: "Stuck-in-reviewing alert."
 
 ## Solution
 
-```python app/core/metrics.py
+```python app/core/metrics.py {1-4}
 oldest_reviewing_age_seconds = Gauge(
     "enrollment_oldest_reviewing_age_seconds",
     "Age in seconds of the oldest screening still in 'reviewing' status",
 )
 ```
 
-```python app/main.py
+```python app/main.py {2-3,5,7-8,11-28,34,36-38}
 import asyncio
+from contextlib import suppress
 from datetime import datetime, timezone
 
 from sqlalchemy import select, func
@@ -33,6 +34,8 @@ async def _periodic_metrics_updater():
                 )
                 oldest = result.scalar()
                 if oldest is not None:
+                    if oldest.tzinfo is None:
+                        oldest = oldest.replace(tzinfo=timezone.utc)
                     age = (datetime.now(timezone.utc) - oldest).total_seconds()
                     oldest_reviewing_age_seconds.set(age)
                 else:
@@ -48,10 +51,12 @@ async def lifespan(app: FastAPI):
     metrics_task = asyncio.create_task(_periodic_metrics_updater())
     yield
     metrics_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await metrics_task
     # ... rest
 ```
 
-```yaml ops/alerts.yml
+```yaml ops/alerts.yml {1-9}
 - alert: ScreeningStuckInReviewing
   expr: enrollment_oldest_reviewing_age_seconds > 1800
   for: 5m
@@ -63,7 +68,7 @@ async def lifespan(app: FastAPI):
     runbook: "https://internal.example.com/runbooks/stuck-reviewing"
 ```
 
-```markdown ops/runbooks/stuck-reviewing.md
+````markdown ops/runbooks/stuck-reviewing.md
 # Runbook: Screening stuck in reviewing
 
 **Alert:** `ScreeningStuckInReviewing`
@@ -96,12 +101,12 @@ UPDATE job_records SET status='queued', attempts=0
 WHERE status='running' AND updated_at < now() - interval '1 hour';
 ```
 
-Then poll the screening — should re-process.
-```
+Check that the configured dispatcher picks up the queued job.
+````
 
 ## Verify
 
-Manually leave a screening in `reviewing` (kill the worker mid-flight in dev). After 30 min, the alert fires (or sooner with a lower threshold for testing).
+In a disposable local database, leave a screening in `reviewing` and check that the gauge rises. With the example rule, the alert fires once the gauge exceeds 30 minutes for another five continuous minutes. Lower both values to try it locally.
 
 ## Next
 

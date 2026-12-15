@@ -7,7 +7,7 @@ description: "Screening cache with invalidation."
 
 ## Solution
 
-```python app/cache/screenings.py
+```python app/cache/screenings.py {1,3-4,6-7,9,12-19,22-23}
 from uuid import UUID
 
 from cachetools import TTLCache
@@ -33,7 +33,7 @@ def invalidate_screening(screening_id: UUID) -> None:
     _cache.pop(screening_id, None)
 ```
 
-```python app/repositories/screening_repository.py
+```python app/repositories/screening_repository.py {1,11,20,27}
 from app.cache import screenings as screening_cache
 
 
@@ -63,7 +63,7 @@ async def delete(db, screening):
     screening_cache.invalidate_screening(screening.id)
 ```
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {1,6,9}
 from app.cache import screenings as screening_cache
 
 
@@ -78,19 +78,30 @@ async def get_screening(uow, *, screening_id, user):
 
 ## Verify cache invalidation
 
+Use the ID of an eligible screening that Alice can enroll. Run the checks in quick succession, before the five-second cache entry expires.
+
 ```bash
-SID=$(curl -sX POST .../screenings -d '...' -H "Authorization: Bearer $ALICE" | jq -r .id)
+# macOS and Linux
+SID='paste-the-eligible-screening-id-here'
+curl -s -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings/$SID" | jq -r .status
+# eligible
 
-# Read 1 — populates cache
-curl -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/screenings/$SID | jq .status
-# Read 2 — should hit cache, same status
-curl -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/screenings/$SID | jq .status
+curl -s -X POST -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings/$SID/enroll" | jq -r .status
 
-# Update directly to trigger invalidation:
-sqlite3 enrollment.db "UPDATE screenings SET status='something_weird' WHERE id='$SID'"
-# (this bypasses our app, so cache won't invalidate — demonstrates why we always go through repo)
+curl -s -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings/$SID" | jq -r .status
+# enrolled
+```
 
-# Now hit a service path that goes through the repo (e.g., enroll), and observe cache update
+```powershell
+# Windows (PowerShell)
+$SID = 'paste-the-eligible-screening-id-here'
+(curl.exe -s -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings/$SID" | ConvertFrom-Json).status
+# eligible
+
+(curl.exe -s -X POST -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings/$SID/enroll" | ConvertFrom-Json).status
+
+(curl.exe -s -H "Authorization: Bearer $ALICE" "http://localhost:8000/api/v1/screenings/$SID" | ConvertFrom-Json).status
+# enrolled
 ```
 
 ## Notes

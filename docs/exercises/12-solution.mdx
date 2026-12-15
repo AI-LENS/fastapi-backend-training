@@ -21,7 +21,9 @@ async def fetch_external_then_save(db, payload):
 
 ## The fix
 
-```python
+Install HTTPX with `uv add httpx` if it is not already in the project.
+
+```python {1-2,5-7}
 import asyncio
 import httpx
 
@@ -41,7 +43,7 @@ Even with the fix, opening a fresh `AsyncClient()` per call is wasteful. In real
 2. Inject it via a dep (`get_http_client`).
 3. Reuse the connection pool across requests.
 
-```python
+```python {1-2,4-6}
 # main.py lifespan
 app.state.http = httpx.AsyncClient(timeout=10.0)
 

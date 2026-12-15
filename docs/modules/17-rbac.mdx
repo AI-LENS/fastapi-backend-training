@@ -37,7 +37,8 @@ You need **both**. RBAC alone leaves you wide open to "I'll just change the ID i
 admin_only = Depends(require_role("sponsor"))
 
 @router.get("/admin/jobs", dependencies=[admin_only])
-async def list_jobs(...): ...
+async def list_jobs():
+    ...  # Keep your existing handler body.
 ```
 
 `require_role` is a **factory** — it returns a dependency function. This is so you can parameterize the role per endpoint.
@@ -119,7 +120,8 @@ For routes inside a non-restricted router, attach to the specific route:
     response_model=ScreeningResponse,
     dependencies=[Depends(require_role("coordinator"))],   # only coordinators enroll
 )
-async def enroll(...): ...
+async def enroll(screening_id: UUID, db: AsyncSession = Depends(get_db_session)):
+    ...  # Keep your existing handler body and any other parameters.
 ```
 
 ### Step 5 — Default everything to authenticated
@@ -224,29 +226,63 @@ In your lifespan, replace the existing `await _seed_admin()` call with `await _s
 <Steps>
   <Step title="Login as Alice (coordinator)">
     ```bash
+    # macOS and Linux
     ALICE=$(curl -sX POST http://localhost:8000/api/v1/auth/login \
       -H "Content-Type: application/json" \
       -d '{"email":"alice@example.com","password":"alice"}' | jq -r .access_token)
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"email":"alice@example.com","password":"alice"}'
+    $ALICE = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).access_token
+    ```
   </Step>
   <Step title="Try to access admin endpoint as Alice">
     ```bash
+    # macOS and Linux
     curl -i -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/admin/jobs
+    # 403 forbidden — Alice is a coordinator, not a sponsor
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/admin/jobs
     # 403 forbidden — Alice is a coordinator, not a sponsor
     ```
   </Step>
   <Step title="Login as admin (sponsor)">
     ```bash
+    # macOS and Linux
     ADMIN=$(curl -sX POST http://localhost:8000/api/v1/auth/login \
       -H "Content-Type: application/json" \
       -d '{"email":"admin@example.com","password":"admin"}' | jq -r .access_token)
     curl -i -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/admin/jobs
     # 200 OK
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"email":"admin@example.com","password":"admin"}'
+    $ADMIN = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).access_token
+    curl.exe -i -H "Authorization: Bearer $ADMIN" http://localhost:8000/api/v1/admin/jobs
+    # 200 OK
+    ```
   </Step>
   <Step title="Anonymous access">
     ```bash
+    # macOS and Linux
     curl -i http://localhost:8000/api/v1/screenings
+    # 401 unauthorized — no token
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i http://localhost:8000/api/v1/screenings
     # 401 unauthorized — no token
     ```
   </Step>
