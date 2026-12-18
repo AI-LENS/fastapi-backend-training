@@ -302,13 +302,13 @@ async def test_404_for_unknown_screening(client, alice_auth):
 <Steps>
   <Step title="Run all integration tests">
     ```bash
-    pytest tests/integration/ -v
+    uv run pytest tests/integration/ -v
     ```
     All green in seconds.
   </Step>
   <Step title="Run with coverage">
     ```bash
-    pytest tests/integration/ --cov=app --cov-report=term-missing
+    uv run pytest tests/integration/ --cov=app --cov-report=term-missing
     ```
     Should hit 70-80% on routes/services combined with the unit tests from Module 22.
   </Step>

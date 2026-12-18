@@ -7,7 +7,7 @@ description: "Worker queue size gauge."
 
 ## Solution
 
-```python app/workers/task_runner.py
+```python app/workers/task_runner.py {1,13-14,17-18}
 from app.core.metrics import worker_queue_size
 
 
@@ -18,35 +18,51 @@ class BackgroundTaskRunner:
 
         async def runner():
             async with self._semaphore:
-                try:
-                    await coro_factory()
-                finally:
-                    worker_queue_size.set(len([t for t in self._tasks.values() if not t.done()]))
+                await coro_factory()
+
+        def update_queue_size(_task):
+            worker_queue_size.set(sum(not task.done() for task in self._tasks.values()))
 
         self._tasks[key] = asyncio.create_task(runner())
-        worker_queue_size.set(len([t for t in self._tasks.values() if not t.done()]))
+        self._tasks[key].add_done_callback(update_queue_size)
+        update_queue_size(self._tasks[key])
 ```
 
 ## Verify
 
+Temporarily add `await asyncio.sleep(10)` at the start of the job, then restart the local API. The delay gives you time to inspect the gauge.
+
 ```bash
-# Submit several quickly
-for i in {1..10}; do
-  curl -sX POST http://localhost:8000/api/v1/screenings \
-    -H "Authorization: Bearer $ALICE" -H "Content-Type: application/json" \
-    -d '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}' &
-done
-wait
+# macOS and Linux
+curl -sX POST http://localhost:8000/api/v1/screenings \
+  -H "Authorization: Bearer $ALICE" -H "Content-Type: application/json" \
+  -d '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
 
-# Observe queue size
-curl -s http://localhost:8000/metrics | grep worker_queue_size
-# enrollment_worker_queue_size 7.0    (or whatever's currently in flight)
+curl -s http://localhost:8000/metrics | grep '^enrollment_worker_queue_size '
+# 1.0 while this is the only active job
 
-# Wait for them to complete, observe drop
-sleep 5
-curl -s http://localhost:8000/metrics | grep worker_queue_size
-# enrollment_worker_queue_size 0.0
+sleep 12
+curl -s http://localhost:8000/metrics | grep '^enrollment_worker_queue_size '
+# 0.0 after the job finishes
 ```
+
+```powershell
+# Windows (PowerShell)
+$body = '{"site_id":"SITE-001","candidate_initials":"AA","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["m"]}'
+$body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+  -H "Authorization: Bearer $ALICE" `
+  -H "Content-Type: application/json" `
+  --data-binary '@-'
+
+curl.exe -s http://localhost:8000/metrics | Select-String -Pattern '^enrollment_worker_queue_size '
+# 1.0 while this is the only active job
+
+Start-Sleep -Seconds 12
+curl.exe -s http://localhost:8000/metrics | Select-String -Pattern '^enrollment_worker_queue_size '
+# 0.0 after the job finishes
+```
+
+Remove the temporary delay after verifying the gauge.
 
 ## Notes
 

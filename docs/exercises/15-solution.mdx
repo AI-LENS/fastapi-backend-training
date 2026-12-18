@@ -7,7 +7,7 @@ description: "Emit a started event."
 
 ## Solution
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {8-14}
 async def _job():
     async with db_factory() as db:
         screening = await get_screening(db, screening_id)

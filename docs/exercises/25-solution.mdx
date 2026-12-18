@@ -7,7 +7,7 @@ description: "Dev compose override with pgadmin."
 
 ## Solution
 
-```yaml docker-compose.override.yml
+```yaml docker-compose.override.yml {1-6,8-17}
 services:
   api:
     environment:
@@ -34,9 +34,12 @@ docker compose up
 # pgadmin at http://localhost:5050
 # Connect to host=postgres, user=enrollment, password=<DB_PASSWORD>
 
-# Run tests in the container
-docker compose exec api pytest tests/integration -v
+# Run in the training folder from a second terminal.
+uv sync --group dev
+uv run pytest tests/integration/ -v
 ```
+
+The tests run in the project environment. The runtime image is built without the test files and development dependencies.
 
 ## Notes
 

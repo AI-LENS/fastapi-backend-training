@@ -185,19 +185,31 @@ logger.info("domain_error method=%s path=%s code=%s request_id=%s",
 <Steps>
   <Step title="Restart the server">
     ```bash
-    uvicorn app.main:app --reload
+    uv run uvicorn app.main:app --reload
     ```
     `app.log` is created in the project root.
   </Step>
   <Step title="Hit an endpoint">
     ```bash
+    # macOS and Linux
     curl -H "Authorization: Bearer $ALICE" \
       http://localhost:8000/api/v1/screenings
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -H "Authorization: Bearer $ALICE" http://localhost:8000/api/v1/screenings
     ```
   </Step>
   <Step title="Inspect the log file">
     ```bash
+    # macOS and Linux
     tail -f app.log
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    Get-Content -Wait app.log
     ```
     Each line looks like:
     ```
@@ -207,9 +219,17 @@ logger.info("domain_error method=%s path=%s code=%s request_id=%s",
   </Step>
   <Step title="Grep by level or module">
     ```bash
+    # macOS and Linux
     grep "ERROR" app.log
     grep "task_runner" app.log
     grep "screening.submitted" app.log
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    Select-String -Path app.log -SimpleMatch 'ERROR'
+    Select-String -Path app.log -SimpleMatch 'task_runner'
+    Select-String -Path app.log -SimpleMatch 'screening.submitted'
     ```
   </Step>
 </Steps>

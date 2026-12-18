@@ -123,9 +123,20 @@ In `app/main.py` lifespan, **remove** the `Base.metadata.create_all` block. Migr
 
 ### Step 5 — Generate your first migration
 
+Stop Uvicorn before moving your local development database. The command below keeps a timestamped backup.
+
 ```bash
-# Reset the dev DB so we start clean
-rm enrollment.db
+# macOS and Linux
+# Keep the previous local database before generating the first migration.
+mv -n enrollment.db "enrollment.db.pre-alembic.$(date +%Y%m%d%H%M%S).bak"
+
+uv run alembic revision --autogenerate -m "create screenings and sites tables"
+```
+
+```powershell
+# Windows (PowerShell)
+# Keep the previous local database before generating the first migration.
+Move-Item enrollment.db ("enrollment.db.pre-alembic." + (Get-Date -Format "yyyyMMddHHmmss") + ".bak")
 
 uv run alembic revision --autogenerate -m "create screenings and sites tables"
 ```
@@ -262,13 +273,26 @@ async def lifespan(app: FastAPI):
 
 ## Verify
 ```bash
+# macOS and Linux
 sqlite3 enrollment.db ".schema screenings" | grep enrolled_at
 # Expect:  enrolled_at DATETIME
 
-alembic history
+uv run alembic history
 # Shows your migration in the list with a description
 
-alembic current
+uv run alembic current
+# Shows the head you're at
+```
+
+```powershell
+# Windows (PowerShell)
+uv run python -c "import sqlite3; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*[(row[1], row[2]) for row in db.execute('PRAGMA table_info(screenings)') if row[1] == 'enrolled_at'])"
+# Expect:  enrolled_at DATETIME
+
+uv run alembic history
+# Shows your migration in the list with a description
+
+uv run alembic current
 # Shows the head you're at
 ```
 

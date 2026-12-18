@@ -96,11 +96,24 @@ async def login(
 ### Step 3 — Try it
 
 ```bash
+# macOS and Linux
 for i in {1..7}; do
   curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/api/v1/auth/login \
     -H "Content-Type: application/json" \
     -d '{"email":"wrong@x.com","password":"x"}'
 done
+# 401 401 401 401 401 429 429
+#                            ↑ 429 Too Many Requests after 5
+```
+
+```powershell
+# Windows (PowerShell)
+1..7 | ForEach-Object {
+  $body = '{"email":"wrong@x.com","password":"x"}'
+  $body | curl.exe -s -o NUL -w "%{http_code}\n" -X POST http://localhost:8000/api/v1/auth/login `
+    -H "Content-Type: application/json" `
+    --data-binary '@-'
+}
 # 401 401 401 401 401 429 429
 #                            ↑ 429 Too Many Requests after 5
 ```
@@ -160,15 +173,28 @@ async def submit_screening(uow, runner, progress, *, user, payload):
 
 ### Step 6 — Invalidate on writes
 
-If we ever build a "deactivate site" endpoint:
+Step 5 caches site details for 60 seconds. If a site is deactivated during that time, the cached entry can still say `active=True`. **Invalidating** the entry means removing it so the next screening submission reads the current value from the database.
 
-```python
-async def deactivate_site(uow, site_id: str):
+If you later add an admin route to deactivate a site, put the write logic in a new file, `app/services/site_service.py`. Have the route call `deactivate_site()` after checking the caller's permissions. The current site routes only read data, so this is an example for a future write.
+
+```python app/services/site_service.py
+from app.cache import sites as site_cache
+from app.db.unit_of_work import UnitOfWork
+from app.exceptions import SiteNotFound
+from app.repositories import site_repository
+
+
+async def deactivate_site(uow: UnitOfWork, site_id: str) -> None:
     async with uow:
         site = await site_repository.get_by_id(uow.session, site_id)
+        if site is None:
+            raise SiteNotFound(f"Site {site_id} not found")
         site.active = False
-    site_cache.invalidate_site(site_id)   # ← important
+
+    site_cache.invalidate_site(site_id)
 ```
+
+The Unit of Work commits the database change when `async with uow` exits successfully. `invalidate_site(site_id)` runs after that commit and removes just this site's entry. If the write fails, execution stops before invalidation. The next call to `get_site_cached()` after a successful write finds a cache miss, reads `active=False` from the database, and caches the updated site.
 
 ### What's new
 

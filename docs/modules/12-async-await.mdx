@@ -82,10 +82,19 @@ async def demo_non_blocking():
 Try this in two terminals at once:
 
 ```bash
+# macOS and Linux
 # Terminal A
-curl http://localhost:8000/demo/blocking &
+curl http://localhost:8000/demo/blocking
 # Terminal B (immediately)
 curl http://localhost:8000/api/v1/sites
+```
+
+```powershell
+# Windows (PowerShell)
+# Terminal A
+curl.exe http://localhost:8000/demo/blocking
+# Terminal B (immediately)
+curl.exe http://localhost:8000/api/v1/sites
 ```
 
 The `/sites` request **waits 3 seconds** because `/demo/blocking` froze the loop. Now repeat with `/demo/non-blocking` — `/sites` returns immediately.
@@ -143,7 +152,13 @@ Both schedule the function on a thread pool, freeing the event loop. Module 13 u
   </Step>
   <Step title="Find any `time.sleep` in your codebase">
     ```bash
+    # macOS and Linux
     grep -rn "time.sleep" app/
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    Get-ChildItem app -Recurse -File -Filter '*.py' | Select-String -SimpleMatch 'time.sleep'
     ```
     Should be empty. (If it isn't, fix it now.)
   </Step>

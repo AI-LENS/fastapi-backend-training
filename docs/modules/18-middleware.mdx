@@ -218,19 +218,40 @@ When a user reports "I got an error", they paste the `request_id`. You search lo
 <Steps>
   <Step title="Make a request, observe the response header">
     ```bash
+    # macOS and Linux
     curl -i http://localhost:8000/
+    # Look for: X-Request-ID: <some-uuid>
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i http://localhost:8000/
     # Look for: X-Request-ID: <some-uuid>
     ```
   </Step>
   <Step title="Provide your own request ID">
     ```bash
+    # macOS and Linux
     curl -i -H "X-Request-ID: my-trace-123" http://localhost:8000/
+    # Response header echoes "my-trace-123"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i -H "X-Request-ID: my-trace-123" http://localhost:8000/
     # Response header echoes "my-trace-123"
     ```
   </Step>
   <Step title="Provoke an error and look at the response">
     ```bash
+    # macOS and Linux
     curl -i http://localhost:8000/api/v1/screenings/00000000-0000-0000-0000-000000000000
+    # Body includes: "request_id": "..." matching the header
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i http://localhost:8000/api/v1/screenings/00000000-0000-0000-0000-000000000000
     # Body includes: "request_id": "..." matching the header
     ```
   </Step>

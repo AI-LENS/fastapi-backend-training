@@ -165,9 +165,23 @@ app = create_app()
 ### Step 5 — Create the placeholder folders
 
 ```bash
+# macOS and Linux
 mkdir -p app/services app/repositories app/models app/workers app/pipelines
 touch app/services/__init__.py app/repositories/__init__.py
 touch app/models/__init__.py app/workers/__init__.py app/pipelines/__init__.py
+```
+
+```powershell
+# Windows (PowerShell)
+$folders = 'app/services', 'app/repositories', 'app/models', 'app/workers', 'app/pipelines'
+New-Item -ItemType Directory -Path $folders -Force | Out-Null
+
+foreach ($folder in $folders) {
+    $initFile = Join-Path $folder '__init__.py'
+    if (-not (Test-Path -LiteralPath $initFile)) {
+        New-Item -ItemType File -Path $initFile | Out-Null
+    }
+}
 ```
 
 ### What's new
@@ -195,22 +209,48 @@ touch app/models/__init__.py app/workers/__init__.py app/pipelines/__init__.py
   </Step>
   <Step title="Endpoints moved to /api/v1">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/api/v1/sites
     curl http://localhost:8000/api/v1/screenings
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/api/v1/sites
+    curl.exe http://localhost:8000/api/v1/screenings
+    ```
+
     The old paths (`/sites`) now return 404 — `/docs` shows the new prefix.
   </Step>
   <Step title="Override a setting via env">
     Stop Uvicorn, then:
     ```bash
-    ENROLLMENT_LOG_LEVEL=DEBUG uvicorn app.main:app --reload --port 8000
+    # macOS and Linux
+    ENROLLMENT_LOG_LEVEL=DEBUG uv run uvicorn app.main:app --reload --port 8000
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $env:ENROLLMENT_LOG_LEVEL = 'DEBUG'
+    uv run uvicorn app.main:app --reload --port 8000
+
+    # Clear the override after stopping the server.
+    Remove-Item Env:ENROLLMENT_LOG_LEVEL
+    ```
+
     Logs are noisier — you've changed config without editing code.
   </Step>
   <Step title="Health endpoint">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/health
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/health
+    ```
+
     Returns `{"status": "ok"}`. We'll make it smarter in Module 26 (readiness probes).
   </Step>
 </Steps>
@@ -254,9 +294,20 @@ touch app/models/__init__.py app/workers/__init__.py app/pipelines/__init__.py
 
 ## Verify
 ```bash
-ENROLLMENT_DEFAULT_LIST_LIMIT=2 uvicorn app.main:app --port 8000
+# macOS and Linux
+ENROLLMENT_DEFAULT_LIST_LIMIT=2 uv run uvicorn app.main:app --port 8000
 # (in another terminal, submit 5 screenings, then:)
 curl http://localhost:8000/api/v1/screenings | python3 -m json.tool
+# Expect 2 items max
+```
+
+```powershell
+# Windows (PowerShell)
+$env:ENROLLMENT_DEFAULT_LIST_LIMIT = "2"
+uv run uvicorn app.main:app --port 8000
+
+# In another terminal, submit 5 screenings, then run this command.
+curl.exe http://localhost:8000/api/v1/screenings | uv run python -m json.tool
 # Expect 2 items max
 ```
 

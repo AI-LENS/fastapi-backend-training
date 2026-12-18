@@ -7,7 +7,7 @@ description: "Refactor cancel and update_eligibility to UnitOfWork."
 
 ## Service
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {1-10,14,20-21,28-29}
 async def cancel_screening(uow: UnitOfWork, screening_id: UUID) -> None:
     async with uow:
         screening = await repo.get_by_id(uow.session, screening_id)
@@ -46,7 +46,7 @@ async def update_eligibility(
 
 ## Routes
 
-```python app/routers/screenings.py
+```python app/routers/screenings.py {2-3,10,12-13}
 @router.delete("/{screening_id}", status_code=204)
 async def delete_screening(screening_id: UUID, uow: UnitOfWork = Depends(get_uow)):
     await service.cancel_screening(uow, screening_id)
@@ -68,7 +68,7 @@ async def set_eligibility(
 
 ## Repo `delete` should not commit
 
-```python app/repositories/screening_repository.py
+```python app/repositories/screening_repository.py {3}
 async def delete(db: AsyncSession, screening: Screening) -> None:
     await db.delete(screening)
     await db.flush()  # not commit — UoW commits

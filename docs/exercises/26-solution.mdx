@@ -7,14 +7,14 @@ description: "Back-pressure via readiness probe."
 
 ## Solution
 
-```python app/workers/task_runner.py
+```python app/workers/task_runner.py {3-4}
 class BackgroundTaskRunner:
     # ...
     def active_count(self) -> int:
         return sum(1 for t in self._tasks.values() if not t.done())
 ```
 
-```python app/routers/health.py
+```python app/routers/health.py {2,8,16-19}
 from fastapi import Depends
 from app.dependencies import get_task_runner
 
@@ -30,26 +30,29 @@ async def readiness(
         await db.execute(text("SELECT 1"))
     except SQLAlchemyError:
         raise HTTPException(503, detail={"status": "db_unreachable"})
-    if runner.active_count() > 100:
-        raise HTTPException(503, detail={"status": "saturated", "active_jobs": runner.active_count()})
-    return {"status": "ready", "active_jobs": runner.active_count()}
+    active_jobs = runner.active_count()
+    if active_jobs > 100:
+        raise HTTPException(503, detail={"status": "saturated", "active_jobs": active_jobs})
+    return {"status": "ready", "active_jobs": active_jobs}
 ```
 
 ## Verify
 
-Submit 200 screenings rapidly:
+To check the saturation response locally, temporarily make `active_count()` return `101`. Restart the app with its database running, then check readiness.
 
 ```bash
-for i in {1..200}; do
-  curl -sX POST http://localhost:8000/api/v1/screenings \
-    -H "Authorization: Bearer $ALICE" -H "Content-Type: application/json" \
-    -d '...' > /dev/null &
-done
-
-# Quickly hit readiness
+# macOS and Linux
 curl -i http://localhost:8000/health/ready
-# 503 saturated, with active_jobs > 100
+# 503 with {"detail":{"status":"saturated","active_jobs":101}}
 ```
+
+```powershell
+# Windows (PowerShell)
+curl.exe -i http://localhost:8000/health/ready
+# 503 with {"detail":{"status":"saturated","active_jobs":101}}
+```
+
+Restore the original implementation afterward.
 
 ## Notes
 

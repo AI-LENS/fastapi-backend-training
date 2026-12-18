@@ -7,7 +7,7 @@ description: "Add Site schemas and endpoints."
 
 ## Files
 
-```python app/schemas/site.py
+```python app/schemas/site.py {1-2,5-8,10}
 """Pydantic schemas for the Site resource."""
 from pydantic import BaseModel
 
@@ -20,7 +20,7 @@ class SiteResponse(BaseModel):
     model_config = {"from_attributes": True}
 ```
 
-```python app/main.py {3-4, 25-44}
+```python app/main.py {7,13-18,26-28,31-38}
 from datetime import datetime
 from uuid import UUID, uuid4
 

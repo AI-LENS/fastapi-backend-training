@@ -187,8 +187,20 @@ The connection string in compose (`postgresql+asyncpg://...`) handles the rest. 
 ### Step 5 — Build and run
 
 ```bash
+# macOS and Linux
 # First-time secret
-SECRET_KEY=$(openssl rand -hex 32) docker compose up --build
+export SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_hex(32))')"
+docker compose up --build
+
+# Subsequent runs (assuming SECRET_KEY in env or .env file)
+docker compose up
+```
+
+```powershell
+# Windows (PowerShell)
+# First-time secret
+$env:SECRET_KEY = (uv run python -c "import secrets; print(secrets.token_hex(32))")
+docker compose up --build
 
 # Subsequent runs (assuming SECRET_KEY in env or .env file)
 docker compose up
@@ -235,27 +247,43 @@ docker compose down -v
 <Steps>
   <Step title="Build">
     ```bash
-    SECRET_KEY=$(openssl rand -hex 32) docker compose build
+    # macOS and Linux
+    export SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_hex(32))')"
+    docker compose build
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $env:SECRET_KEY = (uv run python -c "import secrets; print(secrets.token_hex(32))")
+    docker compose build
     ```
     First build is slow (downloading images + installing deps). Subsequent builds are fast (Docker cache).
   </Step>
   <Step title="Run">
     ```bash
-    SECRET_KEY=$(openssl rand -hex 32) docker compose up
+    docker compose up
     ```
     Three services: postgres, redis, api. The API connects to postgres on the internal network.
   </Step>
   <Step title="Hit the API">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/health
+    # {"status":"ok"}
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/health
     # {"status":"ok"}
     ```
   </Step>
   <Step title="Inspect image size">
     ```bash
-    docker images | grep enrollment
+    docker compose images
     # Should be ~200-250 MB
     ```
+
   </Step>
   <Step title="Tear down">
     ```bash

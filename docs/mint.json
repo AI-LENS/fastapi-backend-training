@@ -24,6 +24,7 @@
     {
       "group": "Part A — Foundations",
       "pages": [
+        "modules/00-backend-fundamentals",
         "modules/01-hello-fastapi",
         "modules/02-pydantic-schemas",
         "modules/03-routers",

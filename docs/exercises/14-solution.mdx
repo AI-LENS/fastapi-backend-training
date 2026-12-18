@@ -7,7 +7,7 @@ description: "Add the check_sex stage."
 
 ## Solution
 
-```python app/pipelines/eligibility/stages.py
+```python app/pipelines/eligibility/stages.py {1-5,15}
 def check_sex(s: Screening) -> StageResult:
     """Sub-study amendment: male subjects with T2D are excluded."""
     if s.sex == "M" and s.diagnosis == "Type 2 Diabetes":
@@ -30,7 +30,7 @@ ALL_STAGES: list[Stage] = [
 
 Save as `tests/test_check_sex.py`:
 
-```python tests/test_check_sex.py
+```python tests/test_check_sex.py {1-2,4,7-9,12-16,19-21,24-26}
 """No fixtures, no DB, no FastAPI. Just function tests."""
 from types import SimpleNamespace
 

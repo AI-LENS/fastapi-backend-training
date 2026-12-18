@@ -323,27 +323,50 @@ Call `_seed_admin()` from lifespan after migrations.
 <Steps>
   <Step title="Login">
     ```bash
+    # macOS and Linux
     TOKEN=$(curl -sX POST http://localhost:8000/api/v1/auth/login \
       -H "Content-Type: application/json" \
       -d '{"email":"admin@example.com","password":"admin"}' | jq -r .access_token)
     echo $TOKEN
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"email":"admin@example.com","password":"admin"}'
+    $TOKEN = ($body | curl.exe -sX POST http://localhost:8000/api/v1/auth/login `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).access_token
+    $TOKEN
+    ```
   </Step>
   <Step title="Use the token">
     ```bash
+    # macOS and Linux
     curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/auth/me | jq
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/auth/me | uv run python -m json.tool
     ```
     Returns your user.
   </Step>
   <Step title="Try without a token">
     ```bash
+    # macOS and Linux
     curl -i http://localhost:8000/api/v1/auth/me
+    # 401 with code: "unauthorized"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe -i http://localhost:8000/api/v1/auth/me
     # 401 with code: "unauthorized"
     ```
   </Step>
   <Step title="Decode the JWT (just for curiosity)">
     ```bash
-    echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null
+    uv run python -c "import base64, json, sys; part = sys.argv[1].split('.')[1]; print(json.loads(base64.urlsafe_b64decode(part + '=' * (-len(part) % 4))))" "$TOKEN"
     ```
     You'll see your user's claims as plain JSON. Reminder: **never put secrets in JWT payloads**.
   </Step>

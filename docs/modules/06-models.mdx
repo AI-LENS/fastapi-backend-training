@@ -187,7 +187,7 @@ async def get_screening(screening_id: UUID, db: AsyncSession = Depends(get_db)):
     `server_default` makes the database insert the timestamp (`NOW()` in SQL). `default` makes Python insert it. Use `server_default` for timestamps — keeps clocks consistent across multiple workers.
   </Accordion>
   <Accordion title="`onupdate=func.now()`">
-    Tells the DB to set `updated_at` on every UPDATE statement, automatically. You write zero code to maintain it.
+    SQLAlchemy includes `func.now()` in updates to this model when you omit `updated_at`. Updates run directly in the database need to set the timestamp separately.
   </Accordion>
   <Accordion title="Composite index on (site_id, status)">
     Our most common query is "list screenings for site X with status Y". A two-column index makes that lookup O(log n) instead of O(n). Indexes cost write speed; only add for *frequent* read patterns.
@@ -205,10 +205,20 @@ async def get_screening(screening_id: UUID, db: AsyncSession = Depends(get_db)):
   </Step>
   <Step title="Submit a screening">
     ```bash
+    # macOS and Linux
     curl -X POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id":"SITE-001","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"AB","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+    $body | curl.exe -X POST http://localhost:8000/api/v1/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-'
+    ```
+
     Returns the saved screening with a real UUID.
   </Step>
   <Step title="Restart the server, list screenings">
@@ -216,7 +226,13 @@ async def get_screening(screening_id: UUID, db: AsyncSession = Depends(get_db)):
   </Step>
   <Step title="Inspect the DB">
     ```bash
+    # macOS and Linux
     sqlite3 enrollment.db "SELECT id, site_id, status, created_at FROM screenings;"
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    uv run python -c "import sqlite3; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute('SELECT id, site_id, status, created_at FROM screenings'), sep='\n')"
     ```
   </Step>
 </Steps>
@@ -274,11 +290,21 @@ async def get_screening(screening_id: UUID, db: AsyncSession = Depends(get_db)):
 
 ## Verify
 ```bash
+# macOS and Linux
 # Restart, watch logs for "seeded 3 sites" (or your message)
 curl http://localhost:8000/api/v1/sites | python3 -m json.tool
 # Returns 3 sites — from DB now
 
 sqlite3 enrollment.db "SELECT * FROM sites;"
+```
+
+```powershell
+# Windows (PowerShell)
+# Restart and look for the site seeding message in the logs.
+curl.exe http://localhost:8000/api/v1/sites | uv run python -m json.tool
+# Returns 3 sites from the database.
+
+uv run python -c "import sqlite3; db = sqlite3.connect('file:enrollment.db?mode=ro', uri=True); print(*db.execute('SELECT * FROM sites'), sep='\n')"
 ```
 
 ## Insight

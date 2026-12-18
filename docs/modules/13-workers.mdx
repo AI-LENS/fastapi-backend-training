@@ -241,19 +241,37 @@ async def create_screening(
 
 ## Try it
 
+The macOS and Linux examples below use `jq` to read JSON responses. Install it with `brew install jq` on macOS or with your Linux package manager. PowerShell uses `ConvertFrom-Json`.
+
 <Steps>
   <Step title="Submit a screening">
     ```bash
+    # macOS and Linux
     curl -X POST http://localhost:8000/api/v1/screenings \
       -H "Content-Type: application/json" \
       -d '{"site_id":"SITE-001","candidate_initials":"ZZ","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}' | jq
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"ZZ","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["metformin"]}'
+    $body | curl.exe -X POST http://localhost:8000/api/v1/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | uv run python -m json.tool
     ```
     Status returned is `submitted`.
   </Step>
   <Step title="Poll status (use the ID from the response)">
     ```bash
-    SID=<id-from-above>
+    # macOS and Linux
+    SID='paste-screening-id-here'
     curl -s http://localhost:8000/api/v1/screenings/$SID | jq .status
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    $SID = 'paste-screening-id-here'
+    (curl.exe -s "http://localhost:8000/api/v1/screenings/$SID" | ConvertFrom-Json).status
     ```
     Within ~2 seconds you'll see it transition: `submitted` → `reviewing` → `eligible`.
   </Step>
@@ -306,12 +324,26 @@ async def create_screening(
 
 ## Verify
 ```bash
+# macOS and Linux
 # Submit (with sleep > 2s in pipeline this should be cancellable)
 SID=$(curl -sX POST http://localhost:8000/api/v1/screenings -H "Content-Type: application/json" \
   -d '{"site_id":"SITE-001","candidate_initials":"XX","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}' | jq -r .id)
 
 # Cancel it within 2 seconds
 curl -X POST http://localhost:8000/api/v1/screenings/$SID/cancel-pipeline | jq .status
+# → "submitted"
+```
+
+```powershell
+# Windows (PowerShell)
+# Submit (with sleep > 2s in pipeline this should be cancellable)
+$body = '{"site_id":"SITE-001","candidate_initials":"XX","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}'
+$SID = ($body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+  -H "Content-Type: application/json" `
+  --data-binary '@-' | ConvertFrom-Json).id
+
+# Cancel it within 2 seconds
+(curl.exe -X POST "http://localhost:8000/api/v1/screenings/$SID/cancel-pipeline" | ConvertFrom-Json).status
 # → "submitted"
 ```
 

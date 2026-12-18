@@ -7,8 +7,8 @@ description: "Idempotent enroll endpoint."
 
 ## Solution
 
-```python app/routers/screenings.py
-@router.post("/{screening_id}/enroll")
+```python app/routers/screenings.py {6-7,9-11,13-19}
+@router.post("/{screening_id}/enroll", dependencies=[Depends(require_role("coordinator", strict=True))])
 async def enroll(
     screening_id: UUID,
     user: User = Depends(get_current_user),
@@ -22,7 +22,7 @@ async def enroll(
 
     if idem_key:
         return await idempotency.get_or_store(
-            db, key=idem_key, route=f"POST /screenings/{screening_id}/enroll",
+            db, key=idem_key, route=f"{user.id}:POST /screenings/{screening_id}/enroll",
             perform=_perform,
         )
     status, body = await _perform()
@@ -31,8 +31,12 @@ async def enroll(
 
 ## Verify
 
+Use Alice’s access token and the ID of an eligible screening in her site.
+
 ```bash
+# macOS and Linux
 KEY=$(uuidgen)
+ELIGIBLE_ID='paste-the-eligible-screening-id-here'
 
 # Enroll the eligible screening twice with the same key
 curl -X POST -H "Authorization: Bearer $ALICE" -H "Idempotency-Key: $KEY" \
@@ -40,6 +44,23 @@ curl -X POST -H "Authorization: Bearer $ALICE" -H "Idempotency-Key: $KEY" \
 
 curl -X POST -H "Authorization: Bearer $ALICE" -H "Idempotency-Key: $KEY" \
   http://localhost:8000/api/v1/screenings/$ELIGIBLE_ID/enroll | jq .subject_id
+
+# Both return the same subject_id. No error from AlreadyEnrolled.
+```
+
+```powershell
+# Windows (PowerShell)
+$KEY = [guid]::NewGuid().ToString()
+$ELIGIBLE_ID = 'paste-the-eligible-screening-id-here'
+
+# Enroll the eligible screening twice with the same key
+(curl.exe -X POST `
+  -H "Authorization: Bearer $ALICE" `
+  -H "Idempotency-Key: $KEY" "http://localhost:8000/api/v1/screenings/$ELIGIBLE_ID/enroll" | ConvertFrom-Json).subject_id
+
+(curl.exe -X POST `
+  -H "Authorization: Bearer $ALICE" `
+  -H "Idempotency-Key: $KEY" "http://localhost:8000/api/v1/screenings/$ELIGIBLE_ID/enroll" | ConvertFrom-Json).subject_id
 
 # Both return the same subject_id. No error from AlreadyEnrolled.
 ```

@@ -220,13 +220,25 @@ Notice how short the router is now. Every line is intent.
   </Step>
   <Step title="grep for SQL outside repos">
     ```bash
+    # macOS and Linux
     grep -rn "select(" app/routers/
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    Get-ChildItem app/routers -Recurse -File -Filter '*.py' | Select-String -SimpleMatch 'select('
     ```
     Expect: zero results. (`select` from SQLAlchemy is gone from routers.)
   </Step>
   <Step title="Verify the router is shorter">
     ```bash
+    # macOS and Linux
     wc -l app/routers/screenings.py
+    ```
+
+    ```powershell
+    # Windows (PowerShell)
+    (Get-Content app/routers/screenings.py).Count
     ```
     ~30 lines vs ~50 before.
   </Step>
@@ -272,11 +284,22 @@ Notice how short the router is now. Every line is intent.
 
 ## Verify
 ```bash
+# macOS and Linux
 grep -rn "select(" app/routers/
 # Should show nothing — zero SQL in routers
 grep -rn "select(" app/main.py
 # Same — main is clean
 wc -l app/repositories/*.py
+# Each repo file is small (~30-60 lines)
+```
+
+```powershell
+# Windows (PowerShell)
+Get-ChildItem app/routers -Recurse -File -Filter '*.py' | Select-String -SimpleMatch 'select('
+# Should show nothing — zero SQL in routers
+Select-String -Path app/main.py -SimpleMatch 'select('
+# Same — main is clean
+Get-ChildItem app/repositories/*.py | ForEach-Object { "$($_.Name): $((Get-Content $_.FullName).Count)" }
 # Each repo file is small (~30-60 lines)
 ```
 

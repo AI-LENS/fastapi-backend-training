@@ -21,9 +21,9 @@ Skip any step and observability is theater.
 
 A **Service Level Objective** is a number you commit to:
 
-> "p99 latency < 500ms over a rolling 1-hour window, 99.9% of the time."
+> "Over a rolling 30-day window, at least 99% of API requests complete within 500 ms."
 
-That sentence implies the alert: when the rolling p99 exceeds 500ms long enough that you'd burn your error budget, page someone.
+The remaining 1% is the latency error budget. A short-window p99 above 500 ms can warn you about a spike. Use the fraction of requests that exceed 500 ms to measure how quickly they consume the budget.
 
 ### Don't alert on everything
 
@@ -38,7 +38,7 @@ That sentence implies the alert: when the rolling p99 exceeds 500ms long enough 
 
 ## Walkthrough
 
-We'll define alerts in **Prometheus Alertmanager** rules — works with any Prometheus-compatible system (Grafana Cloud, Datadog, etc.).
+Prometheus evaluates the alert rules, and Alertmanager routes firing alerts to the right receiver. See the [Prometheus alerting rules documentation](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/).
 
 ### Step 1 — Define SLOs
 
@@ -50,24 +50,26 @@ slos:
     indicator: ratio
     window: 30d
     formula: |
-      sum(rate(enrollment_http_requests_total{status!~"5.."}[5m]))
+      sum(rate(enrollment_http_requests_total{status!~"5.."}[30d]))
       /
-      sum(rate(enrollment_http_requests_total[5m]))
+      sum(rate(enrollment_http_requests_total[30d]))
 
   - name: api-latency
     target: 99%   # 99% of requests under threshold
     threshold: 500ms
     window: 30d
     formula: |
-      histogram_quantile(0.99, sum(rate(enrollment_http_request_duration_seconds_bucket[5m])) by (le))
+      sum(rate(enrollment_http_request_duration_seconds_bucket{le="0.5"}[30d]))
+      /
+      sum(rate(enrollment_http_request_duration_seconds_count[30d]))
 
   - name: pipeline-success-rate
     target: 99%
     window: 7d
     formula: |
-      rate(enrollment_pipeline_runs_total{outcome!="failed"}[1h])
+      sum(rate(enrollment_pipeline_runs_total{outcome!="failed"}[7d]))
       /
-      rate(enrollment_pipeline_runs_total[1h])
+      sum(rate(enrollment_pipeline_runs_total[7d]))
 ```
 
 ### Step 2 — Alert rules

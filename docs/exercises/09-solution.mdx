@@ -7,7 +7,7 @@ description: "Update eligibility service operation."
 
 ## Service additions
 
-```python app/services/screening_service.py
+```python app/services/screening_service.py {1-2,5,8-16,18-21,23-30}
 class AlreadyDecided(ServiceError):
     pass
 
@@ -42,7 +42,7 @@ async def update_eligibility(
 
 ## Schema for the request body
 
-```python app/schemas/screening.py
+```python app/schemas/screening.py {1-3}
 class EligibilityUpdate(BaseModel):
     eligible: bool
     failed_criteria: list[str] = Field(default_factory=list)
@@ -50,7 +50,7 @@ class EligibilityUpdate(BaseModel):
 
 ## Route addition
 
-```python app/routers/screenings.py
+```python app/routers/screenings.py {1,4-20}
 from app.schemas.screening import EligibilityUpdate
 
 

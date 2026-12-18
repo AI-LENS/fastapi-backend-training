@@ -301,19 +301,19 @@ async def test_enrolling_eligible_sets_subject_id():
 <Steps>
   <Step title="Run all tests">
     ```bash
-    pytest tests/unit/ -v
+    uv run pytest tests/unit/ -v
     ```
     All green. Time: under 1 second for ~25 tests.
   </Step>
   <Step title="With coverage">
     ```bash
-    pytest tests/unit/ --cov=app --cov-report=term-missing
+    uv run pytest tests/unit/ --cov=app --cov-report=term-missing
     ```
     Shows percentage covered per module. Aim for **80%+ on services and pipelines**, less on routes/main (they're better tested at integration level).
   </Step>
   <Step title="Run only one test">
     ```bash
-    pytest tests/unit/test_pipeline_stages.py::test_check_age -v
+    uv run pytest tests/unit/test_pipeline_stages.py::test_check_age -v
     ```
   </Step>
   <Step title="Watch mode (manual)">
@@ -352,15 +352,17 @@ async def test_enrolling_eligible_sets_subject_id():
     2. `check_medications` — test 0, 1, 5, 100 medications.
     3. A combined integration test: a borderline screening (age=18, medications=["minimum"]) that passes all rules.
 
-    Run with `pytest tests/unit/test_pipeline_stages.py -v`. Aim for 100% coverage on `stages.py`:
+    Run with `uv run pytest tests/unit/test_pipeline_stages.py -v`. Aim for 100% coverage on `stages.py`:
     ```bash
-    pytest tests/unit/test_pipeline_stages.py --cov=app/pipelines/eligibility/stages
+    uv run pytest tests/unit/test_pipeline_stages.py --cov=app/pipelines/eligibility/stages
     ```
   </Tab>
   <Tab title="Hint">
     Use `@pytest.mark.parametrize` with the input AND expected output as columns:
     ```python
-    @pytest.mark.parametrize("age,expected", [(0, False), (18, True), ...])
+    @pytest.mark.parametrize("age,expected", [(0, False), (18, True)])
+    def test_check_age_boundaries(age, expected):
+        assert check_age(_s(age=age)).passed is expected
     ```
   </Tab>
   <Tab title="Solution">

@@ -196,6 +196,7 @@ async def create_screening(
 ### Step 5 — The SSE endpoint
 
 ```python app/routers/screenings.py
+import json
 from dataclasses import asdict
 from fastapi import Request
 from sse_starlette.sse import EventSourceResponse
@@ -215,7 +216,7 @@ async def screening_progress(
                 break
             yield {
                 "event": event.event_type,
-                "data": asdict(event),
+                "data": json.dumps(asdict(event)),
             }
 
     return EventSourceResponse(event_generator())
@@ -241,26 +242,27 @@ async def screening_progress(
 ## Try it
 
 <Steps>
-  <Step title="Open the SSE stream BEFORE submitting">
-    Terminal A:
-    ```bash
-    # Get a UUID we'll use
-    SID=$(uuidgen | tr '[:upper:]' '[:lower:]')
-    # Open SSE stream (will hang waiting for events)
-    curl -N "http://localhost:8000/api/v1/screenings/$SID/progress"
-    ```
-    The `-N` keeps `curl` from buffering. The connection stays open.
+  <Step title="Allow time to connect to the stream">
+    For this local check, add `await asyncio.sleep(5)` after the initial `submitted` check in `_job` so the worker gives you time to connect. Import `asyncio` if needed. Remove the delay after the check.
   </Step>
-  <Step title="Submit a screening that uses that SID">
-    For convenience, just submit any screening and watch its specific SSE:
-
-    Terminal B:
+  <Step title="Submit a screening and subscribe">
+    Run these commands in the same terminal. The POST returns the ID that the progress stream uses.
     ```bash
+    # macOS and Linux
     SID=$(curl -sX POST http://localhost:8000/api/v1/screenings -H "Content-Type: application/json" \
       -d '{"site_id":"SITE-001","candidate_initials":"SS","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}' | jq -r .id)
-    echo "Subscribe with: curl -N http://localhost:8000/api/v1/screenings/$SID/progress"
+    curl -N "http://localhost:8000/api/v1/screenings/$SID/progress"
     ```
-    Then in Terminal A run that curl. You'll see all stage events stream in real time.
+
+    ```powershell
+    # Windows (PowerShell)
+    $body = '{"site_id":"SITE-001","candidate_initials":"SS","age":40,"sex":"F","diagnosis":"Type 2 Diabetes","medications":["x"]}'
+    $SID = ($body | curl.exe -sX POST http://localhost:8000/api/v1/screenings `
+      -H "Content-Type: application/json" `
+      --data-binary '@-' | ConvertFrom-Json).id
+    curl.exe -N "http://localhost:8000/api/v1/screenings/$SID/progress"
+    ```
+    The `-N` flag displays events as they arrive. The stream closes after the pipeline completes.
   </Step>
   <Step title="Watch the events">
     Output looks like:

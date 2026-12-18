@@ -93,9 +93,10 @@ async def simple_health():
     return {"status": "ok"}
 ```
 
-Wire `set_ready(True)` at the end of `lifespan` and `set_ready(False)` at shutdown. This is a partial diff — keep the existing migration / seed / engine init / task-runner setup from earlier modules; just add the readiness flips:
+In `create_app()`, include the health router with `app.include_router(health.router)` and remove the earlier inline `/health` route. Wire `set_ready(True)` at the end of `lifespan` and `set_ready(False)` at shutdown. This is a partial diff — keep the existing migration / seed / engine init / task-runner setup from earlier modules; just add the readiness flips:
 
 ```python app/main.py
+from app.routers import health
 from app.routers.health import set_ready
 
 
@@ -247,6 +248,7 @@ Same idea on AWS ECS, Cloud Run — different YAML, same concepts.
 <Steps>
   <Step title="Test the probes">
     ```bash
+    # macOS and Linux
     curl http://localhost:8000/health/live
     # {"status":"alive"}
     curl http://localhost:8000/health/ready
@@ -254,9 +256,20 @@ Same idea on AWS ECS, Cloud Run — different YAML, same concepts.
     curl http://localhost:8000/health/startup
     # {"status":"ready"}
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    curl.exe http://localhost:8000/health/live
+    # {"status":"alive"}
+    curl.exe http://localhost:8000/health/ready
+    # {"status":"ready"}
+    curl.exe http://localhost:8000/health/startup
+    # {"status":"ready"}
+    ```
   </Step>
   <Step title="Simulate DB outage">
     ```bash
+    # macOS and Linux
     docker compose stop postgres
     sleep 2
     curl -i http://localhost:8000/health/live
@@ -265,17 +278,29 @@ Same idea on AWS ECS, Cloud Run — different YAML, same concepts.
     # 503 — DB unreachable, take out of LB
     docker compose start postgres
     ```
+
+    ```powershell
+    # Windows (PowerShell)
+    docker compose stop postgres
+    Start-Sleep -Seconds 2
+    curl.exe -i http://localhost:8000/health/live
+    # 200 — process is alive
+    curl.exe -i http://localhost:8000/health/ready
+    # 503 — DB unreachable, take out of LB
+    docker compose start postgres
+    ```
   </Step>
-  <Step title="Run with gunicorn locally">
+  <Step title="Run with Gunicorn locally">
+    Use a Unix shell. On Windows, use WSL or the Linux container.
     ```bash
-    gunicorn -c app/gunicorn_conf.py app.main:app
+    uv run gunicorn -c app/gunicorn_conf.py app.main:app
     ```
     Multi-worker. Traffic distributes round-robin across workers.
   </Step>
   <Step title="SIGTERM test">
-    Send SIGTERM to the gunicorn process and observe shutdown logs:
+    In the same Unix environment, send SIGTERM to the Gunicorn master process. Replace the example PID with the one from its startup log.
     ```bash
-    kill -TERM <pid>
+    kill -TERM 12345
     ```
     Should see "Cancelling background tasks", "Closing DB engine", "Shutdown complete" in order.
   </Step>
